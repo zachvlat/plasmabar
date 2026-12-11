@@ -1,0 +1,14 @@
+<Application x:Class="PlasmaBar.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnExplicitShutdown">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- Index 0 is swapped at runtime by ThemeManager. -->
+                <ResourceDictionary Source="pack://application:,,,/PlasmaBar;component/Theming/BreezeDark.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/PlasmaBar;component/Theming/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

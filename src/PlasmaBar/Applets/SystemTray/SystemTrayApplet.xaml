@@ -1,0 +1,29 @@
+<UserControl x:Class="PlasmaBar.Applets.SystemTray.SystemTrayApplet"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             VerticalAlignment="Stretch">
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,2,0">
+        <Button Style="{DynamicResource PanelIconButton}" Width="24" Height="{DynamicResource PanelItemSize}"
+                ToolTip="Tray icon placeholder (Phase 4)">
+            <Border Width="16" Height="16" CornerRadius="3"
+                    Background="{DynamicResource ItemBackgroundBrush}"
+                    BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" />
+        </Button>
+        <Button Style="{DynamicResource PanelIconButton}" Width="24" Height="{DynamicResource PanelItemSize}"
+                ToolTip="Tray icon placeholder (Phase 4)">
+            <Border Width="16" Height="16" CornerRadius="3"
+                    Background="{DynamicResource ItemBackgroundBrush}"
+                    BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" />
+        </Button>
+        <Button Style="{DynamicResource PanelIconButton}" Width="24" Height="{DynamicResource PanelItemSize}"
+                ToolTip="Expanded tray icons (Phase 4)">
+            <Path Data="M 1,10 L 7,4 L 13,10"
+                  Stroke="{DynamicResource SubtleTextBrush}"
+                  StrokeThickness="1.6"
+                  StrokeStartLineCap="Round"
+                  StrokeEndLineCap="Round"
+                  Width="14" Height="14"
+                  Stretch="Uniform" />
+        </Button>
+    </StackPanel>
+</UserControl>

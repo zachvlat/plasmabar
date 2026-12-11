@@ -1,0 +1,374 @@
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using ManagedShell.Common.Helpers;
+using ManagedShell.Interop;
+using ManagedShell.WindowsTasks;
+
+namespace PlasmaBar.Applets.TaskManager;
+
+/// <summary>Visual state of a task button, derived from the windows in the group.</summary>
+public enum TaskVisualState
+{
+    Inactive,
+    Active,
+    Flashing
+}
+
+/// <summary>
+/// One task-button's worth of live state. A group holds every taskbar window
+/// that belongs to the same application (matched by AppUserModelID first, then
+/// by executable path), which is what makes icons-only grouping possible.
+/// </summary>
+public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
+{
+    /// <summary>
+    /// 24 px is about two thirds of the 36 px task button. Icons larger than this
+    /// are downscaled; smaller icons (for example legacy 16 px icons) keep their
+    /// native size so they stay crisp instead of being upscaled.
+    /// </summary>
+    private const double MaxIconSize = 24;
+
+    private readonly List<ApplicationWindow> _windows = new();
+    private bool _disposed;
+
+    public TaskGroupViewModel(string key, IEnumerable<ApplicationWindow> windows)
+    {
+        Key = key;
+        ReplaceWindows(windows);
+    }
+
+    /// <summary>Stable identity used to reuse a button while windows come and go.</summary>
+    public string Key { get; }
+
+    [ObservableProperty]
+    private string _displayName = string.Empty;
+
+    [ObservableProperty]
+    private string _contextHeader = string.Empty;
+
+    [ObservableProperty]
+    private string _toolTipText = string.Empty;
+
+    [ObservableProperty]
+    private string _closeMenuHeader = "Close";
+
+    [ObservableProperty]
+    private string _minimizeMenuHeader = "Minimize";
+
+    [ObservableProperty]
+    private ImageSource? _icon;
+
+    [ObservableProperty]
+    private double _iconWidth = MaxIconSize;
+
+    [ObservableProperty]
+    private double _iconHeight = MaxIconSize;
+
+    partial void OnIconChanged(ImageSource? value)
+    {
+        double size = MaxIconSize;
+
+        if (value is not null && value.Width > 0 && value.Width < MaxIconSize)
+        {
+            size = value.Width;
+        }
+
+        IconWidth = size;
+        IconHeight = size;
+    }
+
+    [ObservableProperty]
+    private TaskVisualState _state = TaskVisualState.Inactive;
+
+    [ObservableProperty]
+    private int _windowCount;
+
+    [ObservableProperty]
+    private bool _hasMultipleWindows;
+
+    [ObservableProperty]
+    private bool _isSingleWindow = true;
+
+    /// <summary>Window used for menu headers and single-window commands.</summary>
+    public ApplicationWindow? PrimaryWindow => _windows.FirstOrDefault();
+
+    public bool CanMinimize => _windows.Any(w => w.CanMinimize && w.ShowStyle != NativeMethods.WindowShowStyle.ShowMinimized);
+
+    public bool CanRestore =>
+        PrimaryWindow is { } window &&
+        window.ShowStyle != NativeMethods.WindowShowStyle.ShowNormal;
+
+    public bool CanMaximize =>
+        PrimaryWindow is { } window &&
+        window.ShowStyle != NativeMethods.WindowShowStyle.ShowMaximized &&
+        (window.WindowStyles & (int)NativeMethods.WindowStyles.WS_MAXIMIZEBOX) != 0;
+
+    public bool CanStartNewInstance
+    {
+        get
+        {
+            ApplicationWindow? window = PrimaryWindow;
+            if (window is null)
+            {
+                return false;
+            }
+
+            return window.IsUWP
+                ? !string.IsNullOrWhiteSpace(window.AppUserModelID)
+                : !string.IsNullOrWhiteSpace(window.WinFileName);
+        }
+    }
+
+    /// <summary>
+    /// Replaces the windows behind this button after the tasks view changes.
+    /// The button itself is kept so its position and hover state stay stable.
+    /// </summary>
+    public void ReplaceWindows(IEnumerable<ApplicationWindow> windows)
+    {
+        foreach (ApplicationWindow window in _windows)
+        {
+            window.PropertyChanged -= OnWindowPropertyChanged;
+        }
+
+        _windows.Clear();
+        _windows.AddRange(windows);
+
+        foreach (ApplicationWindow window in _windows)
+        {
+            window.PropertyChanged += OnWindowPropertyChanged;
+        }
+
+        RefreshDisplayValues();
+    }
+
+    /// <summary>
+    /// Left click. A single window is activated, or minimized when it is already
+    /// active. Groups cycle through their windows until Phase 5 adds previews.
+    /// </summary>
+    public void ActivateOrMinimize()
+    {
+        if (_windows.Count == 0)
+        {
+            return;
+        }
+
+        if (_windows.Count == 1)
+        {
+            ApplicationWindow window = _windows[0];
+            bool isActive = window.State == ApplicationWindow.WindowState.Active ||
+                            window.Handle == NativeMethods.GetForegroundWindow();
+
+            if (isActive && window.CanMinimize)
+            {
+                FileLogger.Debug($"Task click: minimizing \"{window.Title}\".");
+                window.Minimize();
+            }
+            else
+            {
+                FileLogger.Debug($"Task click: activating \"{window.Title}\".");
+                window.BringToFront();
+            }
+
+            return;
+        }
+
+        IntPtr foreground = NativeMethods.GetForegroundWindow();
+
+        ApplicationWindow? active = _windows.FirstOrDefault(
+            w => w.State == ApplicationWindow.WindowState.Active || w.Handle == foreground);
+
+        int nextIndex = active is null
+            ? 0
+            : (_windows.IndexOf(active) + 1) % _windows.Count;
+
+        FileLogger.Debug(
+            $"Task click: cycling \"{DisplayName}\" to \"{_windows[nextIndex].Title}\" " +
+            $"({nextIndex + 1}/{_windows.Count}).");
+
+        _windows[nextIndex].BringToFront();
+    }
+
+    public void Restore()
+    {
+        PrimaryWindow?.Restore();
+    }
+
+    public void Minimize()
+    {
+        foreach (ApplicationWindow window in _windows)
+        {
+            if (window.CanMinimize)
+            {
+                window.Minimize();
+            }
+        }
+    }
+
+    public void Maximize()
+    {
+        PrimaryWindow?.Maximize();
+    }
+
+    /// <summary>Closes every window in the group (a single window behaves the same).</summary>
+    public void Close()
+    {
+        foreach (ApplicationWindow window in _windows.ToList())
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>Middle click / context menu: start another instance of the app.</summary>
+    public void StartNewInstance()
+    {
+        ApplicationWindow? window = PrimaryWindow;
+        if (window is null)
+        {
+            return;
+        }
+
+        string? target = window.IsUWP && !string.IsNullOrWhiteSpace(window.AppUserModelID)
+            ? "appx:" + window.AppUserModelID
+            : window.WinFileName;
+
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            FileLogger.Warn($"Could not start a new instance: no launch target for \"{window.Title}\".");
+            return;
+        }
+
+        FileLogger.Debug($"Starting new instance of \"{DisplayName}\" via {target}.");
+        if (!ShellHelper.StartProcess(target))
+        {
+            FileLogger.Warn($"Could not start a new instance of \"{DisplayName}\" via {target}.");
+        }
+    }
+
+    private void OnWindowPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        switch (e.PropertyName)
+        {
+            case nameof(ApplicationWindow.State):
+                RunOnUiThread(UpdateState);
+                break;
+
+            case nameof(ApplicationWindow.Title):
+                RunOnUiThread(RefreshTextValues);
+                break;
+
+            case nameof(ApplicationWindow.Icon):
+                RunOnUiThread(() => Icon = PrimaryWindow?.Icon);
+                break;
+        }
+    }
+
+    private void RefreshDisplayValues()
+    {
+        WindowCount = _windows.Count;
+        HasMultipleWindows = WindowCount > 1;
+        IsSingleWindow = !HasMultipleWindows;
+
+        CloseMenuHeader = HasMultipleWindows ? "Close all windows" : "Close";
+        MinimizeMenuHeader = HasMultipleWindows ? "Minimize all windows" : "Minimize";
+
+        RefreshTextValues();
+        UpdateState();
+
+        Icon = PrimaryWindow?.Icon;
+    }
+
+    private void RefreshTextValues()
+    {
+        ApplicationWindow? window = PrimaryWindow;
+        if (window is null)
+        {
+            DisplayName = string.Empty;
+            ContextHeader = string.Empty;
+            ToolTipText = string.Empty;
+            return;
+        }
+
+        string title = window.Title;
+        string appName = window.WinFileDescription;
+
+        if (string.IsNullOrWhiteSpace(appName))
+        {
+            appName = string.IsNullOrWhiteSpace(window.WinFileName)
+                ? title
+                : Path.GetFileNameWithoutExtension(window.WinFileName);
+        }
+
+        DisplayName = HasMultipleWindows ? appName : title;
+        ContextHeader = DisplayName;
+
+        if (HasMultipleWindows)
+        {
+            IEnumerable<string> titles = _windows
+                .Select(w => string.IsNullOrWhiteSpace(w.Title) ? w.ClassName : w.Title)
+                .Where(t => !string.IsNullOrWhiteSpace(t));
+
+            ToolTipText = $"{DisplayName} — {WindowCount} windows\n" + string.Join("\n", titles);
+        }
+        else
+        {
+            ToolTipText = title;
+        }
+    }
+
+    private void UpdateState()
+    {
+        if (_windows.Any(w => w.State == ApplicationWindow.WindowState.Flashing))
+        {
+            State = TaskVisualState.Flashing;
+        }
+        else if (_windows.Any(w => w.State == ApplicationWindow.WindowState.Active))
+        {
+            State = TaskVisualState.Active;
+        }
+        else
+        {
+            State = TaskVisualState.Inactive;
+        }
+    }
+
+    private static void RunOnUiThread(Action action)
+    {
+        Application? app = Application.Current;
+        if (app is null || app.Dispatcher.CheckAccess())
+        {
+            action();
+        }
+        else
+        {
+            app.Dispatcher.BeginInvoke(action, DispatcherPriority.DataBind);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+
+        foreach (ApplicationWindow window in _windows)
+        {
+            window.PropertyChanged -= OnWindowPropertyChanged;
+        }
+
+        _windows.Clear();
+    }
+}

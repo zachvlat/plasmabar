@@ -1,0 +1,26 @@
+<UserControl x:Class="PlasmaBar.Applets.Clock.ClockApplet"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             VerticalAlignment="Stretch">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    </UserControl.Resources>
+
+    <Button Style="{DynamicResource PanelIconButton}"
+            Height="{DynamicResource PanelItemSize}"
+            Padding="8,0,8,0"
+            Margin="2,0,2,0"
+            ToolTip="Calendar (Phase 4)">
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+            <TextBlock Text="{Binding TimeText}"
+                       Foreground="{DynamicResource TextBrush}"
+                       FontSize="{DynamicResource ClockTimeFontSize}"
+                       HorizontalAlignment="Center" />
+            <TextBlock Text="{Binding DateText}"
+                       Foreground="{DynamicResource SubtleTextBrush}"
+                       FontSize="{DynamicResource ClockDateFontSize}"
+                       HorizontalAlignment="Center"
+                       Visibility="{Binding ShowDate, Converter={StaticResource BoolToVisibility}}" />
+        </StackPanel>
+    </Button>
+</UserControl>
