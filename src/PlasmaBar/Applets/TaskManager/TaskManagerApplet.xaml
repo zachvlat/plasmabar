@@ -18,6 +18,7 @@
                         Height="{DynamicResource PanelItemSize}"
                         Margin="0,0,2,0"
                         Focusable="False"
+                        AllowDrop="True"
                         ToolTip="{Binding ToolTipText}"
                         ToolTipService.Placement="Top"
                         ToolTipService.ShowDuration="20000"
@@ -25,6 +26,10 @@
                         AutomationProperties.HelpText="{Binding ToolTipText}"
                         Click="OnTaskClick"
                         MouseUp="OnTaskMouseUp"
+                        PreviewMouseLeftButtonDown="OnTaskMouseDown"
+                        PreviewMouseMove="OnTaskMouseMove"
+                        DragOver="OnTaskDragOver"
+                        Drop="OnTaskDrop"
                         ContextMenuOpening="OnTaskContextMenuOpening">
                     <Button.ContextMenu>
                         <!-- Context menus are outside the visual tree, so bind the
@@ -34,6 +39,13 @@
                                       IsEnabled="False"
                                       FontWeight="SemiBold" />
                             <Separator />
+                            <MenuItem Header="{Binding PinMenuHeader}"
+                                      Tag="Pin"
+                                      Click="OnPinClick" />
+                            <MenuItem Header="Launch"
+                                      Tag="Launch"
+                                      Click="OnLaunchClick" />
+                            <Separator Tag="WindowCommandsSeparator" />
                             <MenuItem Header="Restore" Tag="Restore" Click="OnRestoreClick" />
                             <MenuItem Header="{Binding MinimizeMenuHeader}" Tag="Minimize" Click="OnMinimizeClick" />
                             <MenuItem Header="Maximize" Tag="Maximize" Click="OnMaximizeClick" />
@@ -41,7 +53,7 @@
                             <MenuItem Header="Start New Instance"
                                       Tag="NewInstance"
                                       Click="OnNewInstanceClick" />
-                            <Separator />
+                            <Separator Tag="CloseSeparator" />
                             <MenuItem Header="{Binding CloseMenuHeader}"
                                       Tag="Close"
                                       Click="OnCloseClick" />
@@ -53,10 +65,11 @@
                             <Grid Width="{DynamicResource PanelItemSize}"
                                   Height="{DynamicResource PanelItemSize}"
                                   Background="Transparent">
-                                <!-- Running/active/attention fill -->
+                                <!-- Running/active/attention fill. Pinned-only
+                                     buttons keep this transparent. -->
                                 <Border x:Name="StateFill"
                                         CornerRadius="{DynamicResource ItemCornerRadius}"
-                                        Background="{DynamicResource TaskRunningBrush}" />
+                                        Background="Transparent" />
 
                                 <!-- Hover highlight above the state fill, faded in/out -->
                                 <Border x:Name="HoverFill"

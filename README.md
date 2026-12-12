@@ -3,7 +3,7 @@
 A KDE Plasma 6-style taskbar replacement for Windows, built on
 [ManagedShell](https://github.com/cairoshell/ManagedShell).
 
-Status: **Phase 2 — task manager core** (of the plan in `new-taskbar.md`).
+Status: **Phase 3 - pinning and drag reorder** (of the plan in `new-taskbar.md`).
 
 ## Requirements
 
@@ -120,11 +120,39 @@ Done:
 Not yet (by phase):
 
 - Thumbnail previews, per-window popups, and per-window context menus (Phase 5).
-- Pin/unpin, drag reorder, progress and audio overlays (Phase 3 and later).
+- Progress and audio overlays, keyboard task shortcuts, dropping files on tasks
+  (later phases).
 - Per-monitor task filtering and the panel placement setting (Phase 8).
 - Tray icons, floating/attached animation, launcher, settings window, pager,
   Show Desktop; those applets still show themed placeholders labelled in their
   tooltips.
+
+## Phase 3 status
+
+Done:
+
+- Pinned launchers are stored in `%AppData%\PlasmaBar\settings.json` as the
+  executable path (or `appx:<AUMID>` for packaged apps) plus the grouping key,
+  display name and match metadata. They survive restarts.
+- "Pin to Task Manager" / "Unpin from Task Manager" in the task context menu.
+- A pinned app that is not running shows its icon only: no running fill, no
+  indicator line, and no window badge. Click (or menu → Launch) starts it.
+- Running windows match pins by `AppUserModelID` first, then by executable path,
+  so the same button switches between pinned-only, running and grouped states.
+- Drag a task button onto another to reorder it. Pinned and unpinned buttons
+  share one persisted left-to-right order in `TaskOrder`.
+- One task view model is shared by all panels, so pin/unpin and reorder update
+  every monitor immediately.
+
+Not yet / limitations:
+
+- Drag-and-drop only reorders existing buttons. Dragging a file onto a task to
+  activate its window is deferred.
+- Win+1…9 task shortcuts are not implemented.
+- Pin metadata is captured when pinning; moving or renaming the executable
+  makes the pin stale (it stays visible, but launching fails until unpinned).
+- Pinned buttons have no separate "pinned" dot marker while running; the state
+  still shows running/active exactly like an unpinned task.
 
 ## Phase 2 known limitations
 
@@ -139,5 +167,5 @@ Not yet (by phase):
   observable through ManagedShell.
 - Jump lists, recent items and "Move to Desktop" are deferred (the pager does
   not exist yet).
-- Task buttons have no keyboard navigation or drag reordering yet. Elevated
-  processes can refuse activation or new-instance requests because of UIPI.
+- Task buttons have no keyboard navigation yet. Elevated processes can refuse
+  activation or new-instance requests because of UIPI.

@@ -1,14 +1,14 @@
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
-using ManagedShell.WindowsTasks;
+using PlasmaBar.Applets.Clock;
+using PlasmaBar.Applets.SystemTray;
 using PlasmaBar.Applets.TaskManager;
 
 namespace PlasmaBar.Panel;
 
 /// <summary>
-/// The small amount of state the panel itself owns: the live clock and the live
-/// task-button collection. Applets that are still placeholders provide their own
-/// static content.
+/// The small amount of state the panel itself owns: the live clock, the shared
+/// task-button collection and the shared tray icons.
 /// </summary>
 public partial class PanelViewModel : ObservableObject, IDisposable
 {
@@ -21,11 +21,19 @@ public partial class PanelViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _dateText = string.Empty;
 
-    public PanelViewModel(int panelHeight, Tasks tasks)
+    public PanelViewModel(
+        int panelHeight,
+        TaskManagerViewModel taskManager,
+        SystemTrayViewModel systemTray,
+        bool isPrimary)
     {
         ShowDate = panelHeight >= 40;
 
-        _taskManager = new TaskManagerViewModel(tasks);
+        // Owned by AppHost: one instance is shared by every panel.
+        _taskManager = taskManager;
+        Tray = systemTray;
+        IsPrimary = isPrimary;
+        Calendar = new CalendarViewModel();
 
         _clockTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -39,6 +47,18 @@ public partial class PanelViewModel : ObservableObject, IDisposable
 
     /// <summary>Live task buttons shown by the task manager applet.</summary>
     public TaskManagerViewModel TaskManager => _taskManager;
+
+    /// <summary>Live notification-area icons, shared by every panel.</summary>
+    public SystemTrayViewModel Tray { get; }
+
+    /// <summary>The month view shown by the clock applet's popup.</summary>
+    public CalendarViewModel Calendar { get; }
+
+    /// <summary>
+    /// Balloons are shown by the primary panel only so they do not appear once
+    /// per monitor.
+    /// </summary>
+    public bool IsPrimary { get; }
 
     /// <summary>Two lines of clock text fit when the panel is at least 40 px tall.</summary>
     public bool ShowDate { get; }
@@ -63,6 +83,5 @@ public partial class PanelViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _clockTimer.Stop();
-        _taskManager.Dispose();
     }
 }

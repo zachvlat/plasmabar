@@ -4,6 +4,9 @@ using ManagedShell;
 using ManagedShell.AppBar;
 using ManagedShell.Common.Enums;
 using ManagedShell.Common.Logging;
+using ManagedShell.WindowsTray;
+using PlasmaBar.Applets.SystemTray;
+using PlasmaBar.Applets.TaskManager;
 using PlasmaBar.Panel;
 using PlasmaBar.Settings;
 using PlasmaBar.Theming;
@@ -25,6 +28,8 @@ public sealed class AppHost : IDisposable
     private ShellManager? _shell;
     private readonly List<PanelWindow> _panels = new();
     private readonly List<PanelViewModel> _viewModels = new();
+    private TaskManagerViewModel? _taskManager;
+    private SystemTrayViewModel? _systemTray;
     private ThemeManager? _theme;
     private AppSettings _settings = new();
 
@@ -75,22 +80,37 @@ public sealed class AppHost : IDisposable
         _theme = new ThemeManager(_settings);
         _theme.Apply();
 
-        // Phase 1 needs app bar + full-screen plumbing only. The tray service is
-        // deliberately disabled until Phase 4; enabling it would take over the
-        // notification area without showing its icons yet.
+        // The tray service takes over notification icons from Explorer, so it
+        // must only be enabled now that the tray applet is live.
         var config = new ShellConfig
         {
             EnableTasksService = true,
             AutoStartTasksService = true,
             MultiMonAwareTasksService = true,
             TaskIconSize = IconSize.Large,
-            EnableTrayService = false,
-            AutoStartTrayService = false,
+            EnableTrayService = true,
+            AutoStartTrayService = true,
+            PinnedNotifyIcons = NotificationArea.DEFAULT_PINNED,
             EnableWin11DpiWorkaround = false
         };
 
         _shell = new ShellManager(config);
         FileLogger.Info("ShellManager initialized.");
+
+        // One task view model for every panel so pin/unpin and drag reorder are
+        // reflected on all monitors immediately. The tray view model is shared
+        // for the same reason: every panel shows the same live notification icons.
+        _taskManager = new TaskManagerViewModel(_shell.Tasks, _settings);
+        _systemTray = new SystemTrayViewModel(_shell.NotificationArea);
+
+        if (_shell.NotificationArea.IsFailed)
+        {
+            FileLogger.Error("Notification area initialization failed; tray icons will not be available.");
+        }
+        else
+        {
+            FileLogger.Info("Notification area initialized; tray icons are hosted by the panel.");
+        }
 
         if (_settings.HideExplorerTaskbar)
         {
@@ -106,7 +126,11 @@ public sealed class AppHost : IDisposable
         // primary-only/every-monitor setting arrive in Phase 8.
         foreach (AppBarScreen screen in AppBarScreen.FromAllScreens())
         {
-            var viewModel = new PanelViewModel(_settings.PanelHeight, _shell.Tasks);
+            var viewModel = new PanelViewModel(
+                _settings.PanelHeight,
+                _taskManager,
+                _systemTray,
+                screen.Primary);
             var panel = new PanelWindow(
                 _shell.AppBarManager,
                 _shell.ExplorerHelper,
@@ -121,6 +145,14 @@ public sealed class AppHost : IDisposable
             panel.ShowActivated = false;
             panel.Show();
             panel.UpdatePosition();
+
+            // Tray icon owners use this rect to place their own context menus.
+            // Only the primary panel does this at startup; clicking an icon on
+            // another monitor updates it from that panel.
+            if (screen.Primary)
+            {
+                viewModel.Tray.SetTrayHost(panel.WindowRect);
+            }
 
             _panels.Add(panel);
             _viewModels.Add(viewModel);
@@ -372,6 +404,14 @@ public sealed class AppHost : IDisposable
 
             _panels.Clear();
             _viewModels.Clear();
+
+            _systemTray?.Dispose();
+            _systemTray = null;
+
+            _taskManager?.Dispose();
+            _taskManager = null;
+
+            PopupCoordinator.Instance.Dispose();
 
             _theme?.Dispose();
 

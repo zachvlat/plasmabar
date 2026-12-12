@@ -6,9 +6,12 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using ManagedShell.Common.Enums;
 using ManagedShell.Common.Helpers;
 using ManagedShell.Interop;
+using ManagedShell.UWPInterop;
 using ManagedShell.WindowsTasks;
+using PlasmaBar.Settings;
 
 namespace PlasmaBar.Applets.TaskManager;
 
@@ -17,7 +20,8 @@ public enum TaskVisualState
 {
     Inactive,
     Active,
-    Flashing
+    Flashing,
+    Pinned
 }
 
 /// <summary>
@@ -36,15 +40,33 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
 
     private readonly List<ApplicationWindow> _windows = new();
     private bool _disposed;
+    private ImageSource? _pinnedIcon;
+    private bool _pinnedIconLoaded;
 
-    public TaskGroupViewModel(string key, IEnumerable<ApplicationWindow> windows)
+    public TaskGroupViewModel(
+        string key,
+        IEnumerable<ApplicationWindow> windows,
+        PinnedTask? pinned = null)
     {
         Key = key;
-        ReplaceWindows(windows);
+        Update(windows, pinned);
     }
 
     /// <summary>Stable identity used to reuse a button while windows come and go.</summary>
     public string Key { get; }
+
+    /// <summary>The pin backing this button, if it is pinned.</summary>
+    public PinnedTask? Pinned { get; private set; }
+
+    public bool IsPinned => Pinned is not null;
+
+    public string? PinnedKey => Pinned?.Key;
+
+    /// <summary>True while at least one live window belongs to this button.</summary>
+    public bool HasWindows => _windows.Count > 0;
+
+    [ObservableProperty]
+    private string _pinMenuHeader = "Pin to Task Manager";
 
     [ObservableProperty]
     private string _displayName = string.Empty;
@@ -126,9 +148,27 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Replaces the windows behind this button after the tasks view changes.
-    /// The button itself is kept so its position and hover state stay stable.
+    /// Replaces the windows and pin behind this button after the tasks view
+    /// changes. The button itself is kept so its position and hover state stay
+    /// stable.
     /// </summary>
+    public void Update(IEnumerable<ApplicationWindow> windows, PinnedTask? pinned)
+    {
+        bool pinnedChanged =
+            !string.Equals(Pinned?.Key, pinned?.Key, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(Pinned?.LaunchTarget, pinned?.LaunchTarget, StringComparison.Ordinal);
+
+        Pinned = pinned;
+
+        if (pinnedChanged)
+        {
+            _pinnedIcon = null;
+            _pinnedIconLoaded = false;
+        }
+
+        ReplaceWindows(windows);
+    }
+
     public void ReplaceWindows(IEnumerable<ApplicationWindow> windows)
     {
         foreach (ApplicationWindow window in _windows)
@@ -148,13 +188,15 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Left click. A single window is activated, or minimized when it is already
-    /// active. Groups cycle through their windows until Phase 5 adds previews.
+    /// Left click. A pinned app that is not running is launched; a single window
+    /// is activated, or minimized when it is already active. Groups cycle
+    /// through their windows until Phase 5 adds previews.
     /// </summary>
     public void ActivateOrMinimize()
     {
         if (_windows.Count == 0)
         {
+            Launch();
             return;
         }
 
@@ -230,6 +272,7 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
         ApplicationWindow? window = PrimaryWindow;
         if (window is null)
         {
+            Launch();
             return;
         }
 
@@ -250,6 +293,34 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Launches a pinned app that has no running windows.</summary>
+    public void Launch()
+    {
+        PinnedTask? pinned = Pinned;
+        if (pinned is null)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(pinned.LaunchTarget))
+        {
+            FileLogger.Debug($"Launching pinned \"{pinned.DisplayName}\" via {pinned.LaunchTarget}.");
+            if (ShellHelper.StartProcess(pinned.LaunchTarget))
+            {
+                return;
+            }
+        }
+
+        if (pinned.IsUwp &&
+            !string.IsNullOrWhiteSpace(pinned.AppUserModelID) &&
+            ShellHelper.ActivateApplication(pinned.AppUserModelID))
+        {
+            return;
+        }
+
+        FileLogger.Warn($"Could not launch pinned \"{pinned.DisplayName}\".");
+    }
+
     private void OnWindowPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (_disposed)
@@ -268,7 +339,7 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
                 break;
 
             case nameof(ApplicationWindow.Icon):
-                RunOnUiThread(() => Icon = PrimaryWindow?.Icon);
+                RunOnUiThread(() => Icon = PrimaryWindow?.Icon ?? _pinnedIcon);
                 break;
         }
     }
@@ -277,15 +348,17 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
     {
         WindowCount = _windows.Count;
         HasMultipleWindows = WindowCount > 1;
-        IsSingleWindow = !HasMultipleWindows;
+        IsSingleWindow = WindowCount == 1;
 
         CloseMenuHeader = HasMultipleWindows ? "Close all windows" : "Close";
         MinimizeMenuHeader = HasMultipleWindows ? "Minimize all windows" : "Minimize";
 
+        PinMenuHeader = IsPinned ? "Unpin from Task Manager" : "Pin to Task Manager";
         RefreshTextValues();
         UpdateState();
 
-        Icon = PrimaryWindow?.Icon;
+        Icon = PrimaryWindow?.Icon ?? _pinnedIcon;
+        EnsurePinnedIcon();
     }
 
     private void RefreshTextValues()
@@ -293,9 +366,14 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
         ApplicationWindow? window = PrimaryWindow;
         if (window is null)
         {
-            DisplayName = string.Empty;
-            ContextHeader = string.Empty;
-            ToolTipText = string.Empty;
+            string name = Pinned?.DisplayName ?? string.Empty;
+
+            DisplayName = name;
+            ContextHeader = name;
+            ToolTipText = string.IsNullOrWhiteSpace(name)
+                ? string.Empty
+                : $"{name} (pinned)\nClick to launch";
+
             return;
         }
 
@@ -328,6 +406,12 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
 
     private void UpdateState()
     {
+        if (_windows.Count == 0)
+        {
+            State = TaskVisualState.Pinned;
+            return;
+        }
+
         if (_windows.Any(w => w.State == ApplicationWindow.WindowState.Flashing))
         {
             State = TaskVisualState.Flashing;
@@ -340,6 +424,75 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
         {
             State = TaskVisualState.Inactive;
         }
+    }
+
+    /// <summary>
+    /// Loads the icon for a pinned app while it is not running. done on a
+    /// background thread because icon extraction touches the disk; the resulting
+    /// image is frozen so it can cross threads safely.
+    /// </summary>
+    private void EnsurePinnedIcon()
+    {
+        if (_pinnedIconLoaded || Pinned is null || _windows.Count > 0)
+        {
+            return;
+        }
+
+        PinnedTask pinned = Pinned;
+        _pinnedIconLoaded = true;
+
+        _ = Task.Run(() => LoadPinnedIcon(pinned));
+    }
+
+    private void LoadPinnedIcon(PinnedTask pinned)
+    {
+        ImageSource? icon = null;
+
+        try
+        {
+            if (pinned.IsUwp && !string.IsNullOrWhiteSpace(pinned.AppUserModelID))
+            {
+                icon = StoreAppHelper.AppList
+                    .GetAppByAumid(pinned.AppUserModelID)?
+                    .GetIconImageSource(IconSize.Large);
+            }
+
+            if (icon is null && !string.IsNullOrWhiteSpace(pinned.ExecutablePath))
+            {
+                icon = IconImageConverter.GetImageFromAssociatedIcon(
+                    pinned.ExecutablePath, IconSize.Large);
+            }
+
+            if (icon is null && !pinned.IsUwp && !string.IsNullOrWhiteSpace(pinned.LaunchTarget))
+            {
+                icon = IconImageConverter.GetImageFromAssociatedIcon(
+                    pinned.LaunchTarget, IconSize.Large);
+            }
+        }
+        catch (Exception ex)
+        {
+            FileLogger.Warn($"Could not load the icon for pinned \"{pinned.DisplayName}\".", ex);
+        }
+
+        if (icon is null)
+        {
+            return;
+        }
+
+        RunOnUiThread(() =>
+        {
+            if (Pinned?.Key != pinned.Key)
+            {
+                return;
+            }
+
+            _pinnedIcon = icon;
+
+            if (_windows.Count == 0)
+            {
+                Icon = icon;
+            }
+        });
     }
 
     private static void RunOnUiThread(Action action)

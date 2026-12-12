@@ -2,28 +2,171 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              VerticalAlignment="Stretch">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    </UserControl.Resources>
+
     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,2,0">
-        <Button Style="{DynamicResource PanelIconButton}" Width="24" Height="{DynamicResource PanelItemSize}"
-                ToolTip="Tray icon placeholder (Phase 4)">
-            <Border Width="16" Height="16" CornerRadius="3"
-                    Background="{DynamicResource ItemBackgroundBrush}"
-                    BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" />
-        </Button>
-        <Button Style="{DynamicResource PanelIconButton}" Width="24" Height="{DynamicResource PanelItemSize}"
-                ToolTip="Tray icon placeholder (Phase 4)">
-            <Border Width="16" Height="16" CornerRadius="3"
-                    Background="{DynamicResource ItemBackgroundBrush}"
-                    BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" />
-        </Button>
-        <Button Style="{DynamicResource PanelIconButton}" Width="24" Height="{DynamicResource PanelItemSize}"
-                ToolTip="Expanded tray icons (Phase 4)">
-            <Path Data="M 1,10 L 7,4 L 13,10"
+        <!-- Icons pinned in the notification area are shown directly. -->
+        <ItemsControl ItemsSource="{Binding Tray.VisibleIcons}" VerticalAlignment="Center">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Button Style="{DynamicResource PanelIconButton}"
+                            Width="{DynamicResource TrayButtonSize}"
+                            Height="{DynamicResource TrayButtonSize}"
+                            Focusable="False"
+                            Background="Transparent"
+                            ToolTip="{Binding Title}"
+                            ToolTipService.Placement="Top"
+                            ToolTipService.ShowDuration="20000"
+                            AutomationProperties.Name="{Binding Title}"
+                            MouseEnter="OnTrayIconMouseEnter"
+                            MouseLeave="OnTrayIconMouseLeave"
+                            MouseMove="OnTrayIconMouseMove"
+                            PreviewMouseDown="OnTrayIconMouseDown"
+                            PreviewMouseUp="OnTrayIconMouseUp">
+                        <Image Source="{Binding Icon}"
+                               Width="{DynamicResource TrayIconSize}"
+                               Height="{DynamicResource TrayIconSize}"
+                               Stretch="Uniform"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               SnapsToDevicePixels="True" />
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Hidden icons expander. It only appears when there is something to show. -->
+        <Button x:Name="HiddenIconsButton"
+                Style="{DynamicResource PanelIconButton}"
+                Width="{DynamicResource TrayExpanderWidth}"
+                Height="{DynamicResource TrayButtonSize}"
+                Margin="1,0,0,0"
+                Focusable="False"
+                AutomationProperties.Name="Hidden icons"
+                AutomationProperties.AutomationId="TrayExpander"
+                ToolTip="Hidden icons"
+                ToolTipService.Placement="Top"
+                Visibility="{Binding Tray.HasHiddenIcons, Converter={StaticResource BoolToVisibility}}"
+                Click="OnHiddenIconsClick">
+            <Path Data="M 1,9 L 7,3 L 13,9"
                   Stroke="{DynamicResource SubtleTextBrush}"
                   StrokeThickness="1.6"
                   StrokeStartLineCap="Round"
                   StrokeEndLineCap="Round"
-                  Width="14" Height="14"
+                  Width="14"
+                  Height="14"
                   Stretch="Uniform" />
         </Button>
+
+        <!-- Hidden icons popup: header row plus a wrapped icon grid. -->
+        <!-- StaysOpen is True: PopupCoordinator closes it on outside clicks, so
+             clicking the expander itself still reaches the button and toggles. -->
+        <Popup x:Name="HiddenIconsPopup"
+               PlacementTarget="{Binding ElementName=HiddenIconsButton}"
+               Placement="Custom"
+               CustomPopupPlacementCallback="OnPopupPlacement"
+               StaysOpen="True"
+               AllowsTransparency="True"
+               PopupAnimation="Fade"
+               Opened="OnHiddenIconsPopupOpened"
+               Closed="OnHiddenIconsPopupClosed">
+            <Border Style="{DynamicResource PanelPopupBorder}"
+                    Width="{DynamicResource TrayPopupWidth}">
+                <StackPanel>
+                    <TextBlock Text="Hidden icons"
+                               Foreground="{DynamicResource TextBrush}"
+                               FontWeight="SemiBold"
+                               FontSize="{DynamicResource TrayPopupHeaderFontSize}"
+                               Margin="2,0,2,8" />
+
+                    <ScrollViewer MaxHeight="{DynamicResource TrayPopupMaxHeight}"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding Tray.HiddenIcons}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{DynamicResource PanelIconButton}"
+                                            Width="{DynamicResource TrayPopupButtonSize}"
+                                            Height="{DynamicResource TrayPopupButtonSize}"
+                                            Margin="1"
+                                            Focusable="False"
+                                            Background="Transparent"
+                                            ToolTip="{Binding Title}"
+                                            ToolTipService.Placement="Top"
+                                            ToolTipService.ShowDuration="20000"
+                                            AutomationProperties.Name="{Binding Title}"
+                                            MouseEnter="OnTrayIconMouseEnter"
+                                            MouseLeave="OnTrayIconMouseLeave"
+                                            MouseMove="OnTrayIconMouseMove"
+                                            PreviewMouseDown="OnTrayIconMouseDown"
+                                            PreviewMouseUp="OnTrayIconMouseUp">
+                                        <Image Source="{Binding Icon}"
+                                               Width="{DynamicResource TrayPopupIconSize}"
+                                               Height="{DynamicResource TrayPopupIconSize}"
+                                               Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="HighQuality"
+                                               SnapsToDevicePixels="True" />
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
+        </Popup>
+
+        <!-- Balloon notification toast. DataContext is set in code-behind. -->
+        <Popup x:Name="BalloonPopup"
+               Placement="Custom"
+               CustomPopupPlacementCallback="OnPopupPlacement"
+               StaysOpen="True"
+               AllowsTransparency="True"
+               PopupAnimation="Fade"
+               Opened="OnBalloonPopupOpened"
+               Closed="OnBalloonPopupClosed">
+            <Border Style="{DynamicResource PanelPopupBorder}"
+                    Width="{DynamicResource TrayBalloonWidth}"
+                    MouseLeftButtonUp="OnBalloonClick"
+                    PreviewMouseRightButtonUp="OnBalloonRightClick">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Image Source="{Binding Icon}"
+                           Width="{DynamicResource TrayBalloonIconSize}"
+                           Height="{DynamicResource TrayBalloonIconSize}"
+                           Margin="0,1,10,0"
+                           VerticalAlignment="Top"
+                           Stretch="Uniform"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
+
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="{Binding Title}"
+                                   Foreground="{DynamicResource TextBrush}"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Info}"
+                                   Foreground="{DynamicResource SubtleTextBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Popup>
     </StackPanel>
 </UserControl>

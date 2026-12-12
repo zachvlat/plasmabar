@@ -4,23 +4,190 @@
              VerticalAlignment="Stretch">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <!-- One calendar cell. Week numbers are muted; today uses the accent. -->
+        <Style x:Key="CalendarDayButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="FontSize" Value="{DynamicResource CalendarDayFontSize}" />
+            <Setter Property="Width" Value="{DynamicResource CalendarCellWidth}" />
+            <Setter Property="Height" Value="{DynamicResource CalendarCellHeight}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Cell"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="{DynamicResource ItemCornerRadius}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Cell" Property="Background"
+                                        Value="{DynamicResource TaskHoverBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsCurrentMonth}" Value="False">
+                    <Setter Property="Opacity" Value="0.4" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsWeekNumber}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}" />
+                    <Setter Property="FontSize" Value="{DynamicResource CalendarWeekNumberFontSize}" />
+                    <Setter Property="Cursor" Value="Arrow" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsToday}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
     </UserControl.Resources>
 
-    <Button Style="{DynamicResource PanelIconButton}"
-            Height="{DynamicResource PanelItemSize}"
-            Padding="8,0,8,0"
-            Margin="2,0,2,0"
-            ToolTip="Calendar (Phase 4)">
-        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-            <TextBlock Text="{Binding TimeText}"
-                       Foreground="{DynamicResource TextBrush}"
-                       FontSize="{DynamicResource ClockTimeFontSize}"
-                       HorizontalAlignment="Center" />
-            <TextBlock Text="{Binding DateText}"
-                       Foreground="{DynamicResource SubtleTextBrush}"
-                       FontSize="{DynamicResource ClockDateFontSize}"
-                       HorizontalAlignment="Center"
-                       Visibility="{Binding ShowDate, Converter={StaticResource BoolToVisibility}}" />
-        </StackPanel>
-    </Button>
+    <Grid>
+        <Button x:Name="ClockButton"
+                Style="{DynamicResource PanelIconButton}"
+                Height="{DynamicResource PanelItemSize}"
+                Padding="8,0,8,0"
+                Margin="2,0,2,0"
+                ToolTip="Calendar"
+                ToolTipService.Placement="Top"
+                AutomationProperties.Name="Clock"
+                AutomationProperties.AutomationId="ClockButton"
+                Click="OnClockClick">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <TextBlock Text="{Binding TimeText}"
+                           Foreground="{DynamicResource TextBrush}"
+                           FontSize="{DynamicResource ClockTimeFontSize}"
+                           HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding DateText}"
+                           Foreground="{DynamicResource SubtleTextBrush}"
+                           FontSize="{DynamicResource ClockDateFontSize}"
+                           HorizontalAlignment="Center"
+                           Visibility="{Binding ShowDate, Converter={StaticResource BoolToVisibility}}" />
+            </StackPanel>
+        </Button>
+
+        <!-- StaysOpen is True: PopupCoordinator closes it on outside clicks, so
+             clicking the clock itself still reaches the button and toggles. -->
+        <Popup x:Name="CalendarPopup"
+               PlacementTarget="{Binding ElementName=ClockButton}"
+               Placement="Custom"
+               CustomPopupPlacementCallback="OnCalendarPlacement"
+               StaysOpen="True"
+               AllowsTransparency="True"
+               PopupAnimation="Fade"
+               Opened="OnCalendarPopupOpened"
+               Closed="OnCalendarPopupClosed">
+            <Border Style="{DynamicResource PanelPopupBorder}"
+                    DataContext="{Binding Calendar}">
+                <StackPanel>
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <Button Grid.Column="0"
+                                Style="{DynamicResource PanelIconButton}"
+                                Width="24"
+                                Height="24"
+                                Focusable="False"
+                                AutomationProperties.Name="Previous month"
+                                AutomationProperties.AutomationId="CalendarPreviousMonth"
+                                Command="{Binding PreviousMonthCommand}">
+                            <Path Data="M 9,2 L 3,8 L 9,14"
+                                  Stroke="{DynamicResource TextBrush}"
+                                  StrokeThickness="1.6"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Width="12"
+                                  Height="12"
+                                  Stretch="Uniform" />
+                        </Button>
+
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding MonthHeader}"
+                                   Foreground="{DynamicResource TextBrush}"
+                                   FontSize="{DynamicResource CalendarHeaderFontSize}"
+                                   FontWeight="SemiBold"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   AutomationProperties.AutomationId="CalendarMonthHeader" />
+
+                        <Button Grid.Column="2"
+                                Style="{DynamicResource PanelIconButton}"
+                                Width="24"
+                                Height="24"
+                                Focusable="False"
+                                AutomationProperties.Name="Next month"
+                                AutomationProperties.AutomationId="CalendarNextMonth"
+                                Command="{Binding NextMonthCommand}">
+                            <Path Data="M 3,2 L 9,8 L 3,14"
+                                  Stroke="{DynamicResource TextBrush}"
+                                  StrokeThickness="1.6"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Width="12"
+                                  Height="12"
+                                  Stretch="Uniform" />
+                        </Button>
+                    </Grid>
+
+                    <ItemsControl ItemsSource="{Binding DayHeaders}" Margin="0,0,0,2">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="8" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}"
+                                           Foreground="{DynamicResource SubtleTextBrush}"
+                                           FontSize="{DynamicResource CalendarWeekNumberFontSize}"
+                                           TextAlignment="Center" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <ItemsControl ItemsSource="{Binding Cells}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="8" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource CalendarDayButton}"
+                                        Content="{Binding Text}"
+                                        ToolTip="{Binding ToolTip}"
+                                        ToolTipService.Placement="Top"
+                                        AutomationProperties.Name="{Binding ToolTip}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <Button Style="{DynamicResource PanelIconButton}"
+                            Content="Today"
+                            Foreground="{DynamicResource TextBrush}"
+                            Padding="10,4"
+                            Margin="0,6,0,0"
+                            HorizontalAlignment="Center"
+                            Focusable="False"
+                            AutomationProperties.Name="Today"
+                            Command="{Binding ShowTodayCommand}" />
+                </StackPanel>
+            </Border>
+        </Popup>
+    </Grid>
 </UserControl>

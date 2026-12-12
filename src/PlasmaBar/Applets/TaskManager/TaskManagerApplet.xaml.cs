@@ -6,6 +6,12 @@ namespace PlasmaBar.Applets.TaskManager;
 
 public partial class TaskManagerApplet : UserControl
 {
+    // Drag-to-reorder state. The threshold is checked in PreviewMouseMove so a
+    // normal click still activates the task.
+    private Button? _dragSource;
+    private Point _dragStart;
+    private bool _suppressClick;
+
     public TaskManagerApplet()
     {
         InitializeComponent();
@@ -16,6 +22,12 @@ public partial class TaskManagerApplet : UserControl
 
     private void OnTaskClick(object sender, RoutedEventArgs e)
     {
+        if (_suppressClick)
+        {
+            _suppressClick = false;
+            return;
+        }
+
         GetGroup(sender)?.ActivateOrMinimize();
     }
 
@@ -27,6 +39,81 @@ public partial class TaskManagerApplet : UserControl
             e.Handled = true;
         }
     }
+
+    #region Drag reorder
+
+    private void OnTaskMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        _suppressClick = false;
+
+        if (e.ChangedButton != MouseButton.Left || sender is not Button button)
+        {
+            _dragSource = null;
+            return;
+        }
+
+        _dragSource = button;
+        _dragStart = e.GetPosition(button);
+    }
+
+    private void OnTaskMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_dragSource is null)
+        {
+            return;
+        }
+
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            _dragSource = null;
+            return;
+        }
+
+        Point position = e.GetPosition(_dragSource);
+
+        if (Math.Abs(position.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(position.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
+        {
+            return;
+        }
+
+        Button source = _dragSource;
+        _dragSource = null;
+
+        if (source.DataContext is not TaskGroupViewModel group)
+        {
+            return;
+        }
+
+        _suppressClick = true;
+        DragDrop.DoDragDrop(
+            source,
+            new DataObject(typeof(TaskGroupViewModel), group),
+            DragDropEffects.Move);
+    }
+
+    private void OnTaskDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(typeof(TaskGroupViewModel))
+            ? DragDropEffects.Move
+            : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnTaskDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(typeof(TaskGroupViewModel)) is not TaskGroupViewModel source ||
+            (sender as FrameworkElement)?.DataContext is not TaskGroupViewModel target ||
+            DataContext is not TaskManagerViewModel manager)
+        {
+            return;
+        }
+
+        manager.MoveGroup(source, target);
+        e.Handled = true;
+    }
+
+    #endregion
 
     /// <summary>
     /// Window state (normal/minimized/maximized) is not observable through
@@ -50,29 +137,74 @@ public partial class TaskManagerApplet : UserControl
 
             switch (menuItem.Tag as string)
             {
+                case "Launch":
+                    menuItem.Visibility = group.HasWindows ? Visibility.Collapsed : Visibility.Visible;
+                    break;
+
+                case "WindowCommandsSeparator":
+                    menuItem.Visibility = group.HasWindows ? Visibility.Visible : Visibility.Collapsed;
+                    break;
+
                 case "Restore":
-                    menuItem.Visibility = group.IsSingleWindow ? Visibility.Visible : Visibility.Collapsed;
-                    menuItem.IsEnabled = group.IsSingleWindow && group.CanRestore;
+                    menuItem.Visibility = group.HasWindows && group.IsSingleWindow
+                        ? Visibility.Visible
+                        : Visibility.Collapsed;
+                    menuItem.IsEnabled = group.CanRestore;
                     break;
 
                 case "Minimize":
+                    menuItem.Visibility = group.HasWindows ? Visibility.Visible : Visibility.Collapsed;
                     menuItem.IsEnabled = group.CanMinimize;
                     break;
 
                 case "Maximize":
-                    menuItem.Visibility = group.IsSingleWindow ? Visibility.Visible : Visibility.Collapsed;
-                    menuItem.IsEnabled = group.IsSingleWindow && group.CanMaximize;
+                    menuItem.Visibility = group.HasWindows && group.IsSingleWindow
+                        ? Visibility.Visible
+                        : Visibility.Collapsed;
+                    menuItem.IsEnabled = group.CanMaximize;
                     break;
 
                 case "SingleWindowSeparator":
-                    menuItem.Visibility = group.IsSingleWindow ? Visibility.Visible : Visibility.Collapsed;
+                    menuItem.Visibility = group.HasWindows && group.IsSingleWindow
+                        ? Visibility.Visible
+                        : Visibility.Collapsed;
                     break;
 
                 case "NewInstance":
+                    menuItem.Visibility = group.HasWindows ? Visibility.Visible : Visibility.Collapsed;
                     menuItem.IsEnabled = group.CanStartNewInstance;
+                    break;
+
+                case "CloseSeparator":
+                case "Close":
+                    menuItem.Visibility = group.HasWindows ? Visibility.Visible : Visibility.Collapsed;
+                    menuItem.IsEnabled = group.HasWindows;
                     break;
             }
         }
+    }
+
+    private void OnPinClick(object sender, RoutedEventArgs e)
+    {
+        if (GetGroup(sender) is not { } group ||
+            DataContext is not TaskManagerViewModel manager)
+        {
+            return;
+        }
+
+        if (group.IsPinned)
+        {
+            manager.Unpin(group);
+        }
+        else
+        {
+            manager.Pin(group);
+        }
+    }
+
+    private void OnLaunchClick(object sender, RoutedEventArgs e)
+    {
+        GetGroup(sender)?.Launch();
     }
 
     private void OnRestoreClick(object sender, RoutedEventArgs e)
