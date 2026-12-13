@@ -28,8 +28,14 @@
     <sys:Double x:Key="CalendarHeaderFontSize">12</sys:Double>
     <sys:Double x:Key="CalendarDayFontSize">10.5</sys:Double>
     <sys:Double x:Key="CalendarWeekNumberFontSize">8.5</sys:Double>
+    <sys:Double x:Key="PreviewCardWidth">220</sys:Double>
+    <sys:Double x:Key="PreviewThumbnailWidth">208</sys:Double>
+    <sys:Double x:Key="PreviewThumbnailHeight">117</sys:Double>
+    <sys:Double x:Key="PreviewHeaderFontSize">11.5</sys:Double>
+    <sys:Double x:Key="PreviewTitleFontSize">10.5</sys:Double>
     <Thickness x:Key="PanelContentMargin">4,2,4,2</Thickness>
     <Thickness x:Key="PopupPadding">12</Thickness>
+    <Thickness x:Key="PreviewPadding">12</Thickness>
     <CornerRadius x:Key="PanelCornerRadius">8</CornerRadius>
     <CornerRadius x:Key="ItemCornerRadius">6</CornerRadius>
 
@@ -51,5 +57,11 @@
     <SolidColorBrush x:Key="IndicatorMutedBrush" Color="#7A828A" />
     <SolidColorBrush x:Key="AttentionBrush" Color="#F67400" />
     <SolidColorBrush x:Key="AttentionBackgroundBrush" Color="#59F67400" />
+
+    <!-- Window previews (solid: DWM thumbnail hosts cannot live in a layered window) -->
+    <SolidColorBrush x:Key="PreviewSurfaceBrush" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="PreviewBorderBrush" Color="#26000000" />
+    <SolidColorBrush x:Key="PreviewThumbnailBackgroundBrush" Color="#FFE6E8EA" />
+    <SolidColorBrush x:Key="PreviewCloseBackgroundBrush" Color="#CCFFFFFF" />
 
 </ResourceDictionary>

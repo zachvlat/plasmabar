@@ -117,8 +117,25 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _isSingleWindow = true;
 
+    /// <summary>Live windows in this group, for hover previews.</summary>
+    public IReadOnlyList<ApplicationWindow> Windows => _windows;
+
+    /// <summary>
+    /// Raised when the set of live window handles behind this button changes.
+    /// A preview uses it to disappear when its target window closes.
+    /// </summary>
+    public event EventHandler? WindowsChanged;
+
     /// <summary>Window used for menu headers and single-window commands.</summary>
     public ApplicationWindow? PrimaryWindow => _windows.FirstOrDefault();
+
+    /// <summary>Application name, independent of the current window title.</summary>
+    [ObservableProperty]
+    private string _appName = string.Empty;
+
+    /// <summary>False while live windows exist; previews replace task tooltips.</summary>
+    [ObservableProperty]
+    private bool _showToolTip = true;
 
     public bool CanMinimize => _windows.Any(w => w.CanMinimize && w.ShowStyle != NativeMethods.WindowShowStyle.ShowMinimized);
 
@@ -171,6 +188,8 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
 
     public void ReplaceWindows(IEnumerable<ApplicationWindow> windows)
     {
+        IntPtr[] previousHandles = _windows.Select(w => w.Handle).ToArray();
+
         foreach (ApplicationWindow window in _windows)
         {
             window.PropertyChanged -= OnWindowPropertyChanged;
@@ -184,7 +203,16 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
             window.PropertyChanged += OnWindowPropertyChanged;
         }
 
+        bool handlesChanged =
+            previousHandles.Length != _windows.Count ||
+            !previousHandles.SequenceEqual(_windows.Select(w => w.Handle));
+
         RefreshDisplayValues();
+
+        if (handlesChanged)
+        {
+            WindowsChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     /// <summary>
@@ -239,6 +267,30 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
     public void Restore()
     {
         PrimaryWindow?.Restore();
+    }
+
+    /// <summary>Activates one specific window from the preview popup.</summary>
+    public void ActivateWindow(ApplicationWindow window)
+    {
+        if (!_windows.Contains(window))
+        {
+            return;
+        }
+
+        FileLogger.Debug($"Preview: activating \"{window.Title}\".");
+        window.BringToFront();
+    }
+
+    /// <summary>Closes one specific window from the preview popup.</summary>
+    public void CloseWindow(ApplicationWindow window)
+    {
+        if (!_windows.Contains(window))
+        {
+            return;
+        }
+
+        FileLogger.Debug($"Preview: closing \"{window.Title}\".");
+        window.Close();
     }
 
     public void Minimize()
@@ -364,10 +416,13 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
     private void RefreshTextValues()
     {
         ApplicationWindow? window = PrimaryWindow;
+        ShowToolTip = _windows.Count == 0;
+
         if (window is null)
         {
             string name = Pinned?.DisplayName ?? string.Empty;
 
+            AppName = name;
             DisplayName = name;
             ContextHeader = name;
             ToolTipText = string.IsNullOrWhiteSpace(name)
@@ -387,6 +442,7 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
                 : Path.GetFileNameWithoutExtension(window.WinFileName);
         }
 
+        AppName = appName;
         DisplayName = HasMultipleWindows ? appName : title;
         ContextHeader = DisplayName;
 
@@ -523,5 +579,6 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
         }
 
         _windows.Clear();
+        WindowsChanged?.Invoke(this, EventArgs.Empty);
     }
 }

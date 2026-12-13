@@ -11,17 +11,38 @@ public partial class TaskManagerApplet : UserControl
     private Button? _dragSource;
     private Point _dragStart;
     private bool _suppressClick;
+    private readonly TaskPreviewController _preview = new();
 
     public TaskManagerApplet()
     {
         InitializeComponent();
+
+        Unloaded += (_, _) => _preview.ClosePreview();
     }
 
     private static TaskGroupViewModel? GetGroup(object sender) =>
         (sender as FrameworkElement)?.DataContext as TaskGroupViewModel;
 
+    private void OnTaskMouseEnter(object sender, MouseEventArgs e)
+    {
+        if (sender is Button button && GetGroup(button) is { } group)
+        {
+            _preview.TaskEntered(button, group);
+        }
+    }
+
+    private void OnTaskMouseLeave(object sender, MouseEventArgs e)
+    {
+        if (sender is Button button)
+        {
+            _preview.TaskLeft(button);
+        }
+    }
+
     private void OnTaskClick(object sender, RoutedEventArgs e)
     {
+        _preview.TaskClicked();
+
         if (_suppressClick)
         {
             _suppressClick = false;
@@ -86,6 +107,7 @@ public partial class TaskManagerApplet : UserControl
         }
 
         _suppressClick = true;
+        _preview.ClosePreview();
         DragDrop.DoDragDrop(
             source,
             new DataObject(typeof(TaskGroupViewModel), group),
@@ -121,6 +143,8 @@ public partial class TaskManagerApplet : UserControl
     /// </summary>
     private void OnTaskContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
+        _preview.ClosePreview();
+
         if (sender is not Button button ||
             button.DataContext is not TaskGroupViewModel group ||
             button.ContextMenu is null)

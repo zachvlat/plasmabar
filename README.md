@@ -3,7 +3,7 @@
 A KDE Plasma 6-style taskbar replacement for Windows, built on
 [ManagedShell](https://github.com/cairoshell/ManagedShell).
 
-Status: **Phase 3 - pinning and drag reorder** (of the plan in `new-taskbar.md`).
+Status: **Phase 5 - window previews** (of the plan in `new-taskbar.md`).
 
 ## Requirements
 
@@ -60,7 +60,7 @@ PlasmaBar.exe --crash-test=8
 
 ## Where things live
 
-- Settings: `%AppData%\PlasmaBar\settings.json` (not written until settings UI lands)
+- Settings: `%AppData%\PlasmaBar\settings.json` (pinned tasks and task order are written on change)
 - Logs: `%LocalAppData%\PlasmaBar\logs\plasmabar-YYYYMMDD.log`
 - Single instance mutex: `Local\PlasmaBar-9B3D2C47-…`
 
@@ -70,8 +70,8 @@ PlasmaBar.exe --crash-test=8
 src/PlasmaBar/
   App/       startup, single instance, ShellManager lifetime, crash-safe restore, logging
   Panel/     PanelWindow (AppBarWindow subclass) + PanelRoot visual + panel view model
-  Applets/   Launcher (placeholder), Pager (placeholder), TaskManager (live), SystemTray (placeholder), Clock, ShowDesktop (placeholder)
-  Interop/   (empty; DWM thumbnails arrive in Phase 5)
+  Applets/   Launcher (placeholder), Pager (placeholder), TaskManager (live), SystemTray (live), Clock (live), ShowDesktop (placeholder)
+  Interop/   Win32/DWM interop: popup dismissal hooks, live thumbnail hosts
   Theming/   Breeze dark/light resource dictionaries + ThemeManager
   Settings/  AppSettings model + JSON persistence
 ```
@@ -107,8 +107,8 @@ Done:
 - Hover highlight fades in and out (100/150 ms). Tooltips appear above the
   button with the window title (or app name plus every window title for groups).
 - Left click activates a window, or minimizes it when it is already active.
-  Grouped buttons cycle through their windows until Phase 5 previews arrive.
-  Middle click starts a new instance.
+  Grouped buttons cycle through their windows; hovering opens the window
+  preview (Phase 5). Middle click starts a new instance.
 - Right-click menu: header, Restore, Minimize (all), Maximize, Start New
   Instance, and Close (Close all windows for groups).
 - The panel window uses `WS_EX_NOACTIVATE`, so task clicks never steal focus.
@@ -119,13 +119,12 @@ Done:
 
 Not yet (by phase):
 
-- Thumbnail previews, per-window popups, and per-window context menus (Phase 5).
+- Per-window context menus (Phase 5 covers activation and close only).
 - Progress and audio overlays, keyboard task shortcuts, dropping files on tasks
   (later phases).
 - Per-monitor task filtering and the panel placement setting (Phase 8).
-- Tray icons, floating/attached animation, launcher, settings window, pager,
-  Show Desktop; those applets still show themed placeholders labelled in their
-  tooltips.
+- Launcher, settings window, pager, Show Desktop; those applets still show
+  themed placeholders labelled in their tooltips.
 
 ## Phase 3 status
 
@@ -153,6 +152,87 @@ Not yet / limitations:
   makes the pin stale (it stays visible, but launching fails until unpinned).
 - Pinned buttons have no separate "pinned" dot marker while running; the state
   still shows running/active exactly like an unpinned task.
+
+## Phase 4 status
+
+Done:
+
+- Live notification icons hosted by ManagedShell's tray service, shared by every
+  panel. Icons pinned by Windows (`NotificationArea.DEFAULT_PINNED`) show in the
+  panel row at 19 px; everything else is kept in a hidden-icon grid.
+- The `^` expander appears only when there are hidden icons. It opens a
+  Plasma-style popup above the panel with a header and an icon grid; it never
+  takes focus from the foreground window.
+- Left, right, middle and double clicks, context-menu messages and mouse-over
+  (move/hover/popup open) are forwarded to each icon's owner with ManagedShell's
+  `NotifyIcon` methods. The icon's screen rectangle and the panel's tray-host
+  rectangle are updated before forwarding so owner menus appear next to the
+  panel.
+- Balloon notifications from tray owners render as Plasma-style toasts above the
+  tray. The owner is told the balloon was shown, clicking the toast forwards the
+  click and reports it handled, and the toast times out after the requested
+  duration (clamped to 3–60 s).
+- Digital clock with time on top and date below (date hidden on short panels).
+  Clicking it opens a calendar popup: Monday-first month grid with ISO week
+  numbers, today highlighted in the accent colour, previous/next month and
+  Today navigation.
+- Only one panel popup is open at a time. Esc and clicks anywhere outside a
+  popup close it, including clicks that land on another applet or on the
+  popup's own toggle button (so the button still toggles).
+- Notification-area failure is logged at startup if ManagedShell cannot host
+  tray icons.
+
+Not yet / limitations:
+
+- Tray icons cannot be promoted to the visible row or demoted from it from the
+  panel; the visible set follows Windows' pinned-icon list. Tray settings belong
+  to a later settings phase.
+- The hidden-icon popup closes after a single click on an icon, matching
+  Explorer's overflow behaviour, so double-click is aimed at visible icons only.
+- Balloon toasts are text-only (title and body). Icon artwork from
+  `NIIF_USER` balloons is not drawn yet.
+- The tray-host rectangle is refreshed on every icon interaction and at startup;
+  it is not re-measured during a live DPI or monitor-layout change while no icon
+  is being clicked.
+
+## Phase 5 status
+
+Done:
+
+- Hovering a running task button for 500 ms opens a preview above it. The
+  preview fades its content in over 150 ms and slides up 8 DIP into place; it
+  closes 300 ms after the pointer leaves both the button and the preview.
+- A single-window preview shows the app icon and name, the window title, a live
+  DWM thumbnail, and a close button that appears while the pointer is inside.
+- A grouped preview shows one card per window side by side in a horizontal
+  scroller. Each card has its own title, live thumbnail and close button.
+- Clicking a card or its thumbnail activates that exact window; the close button
+  closes that window. The preview closes after either action.
+- Thumbnails are live, not screenshots: DWM renders the source window's client
+  area into small top-level popup windows owned by the preview. The aspect ratio
+  is preserved and letterboxed with the theme thumbnail background.
+- The preview never activates and never steals focus from the foreground window.
+  Moving the pointer from the task button into the preview keeps it open.
+- Esc and clicks outside the preview close it through the shared
+  `PopupCoordinator`; only one panel popup or preview is open at a time.
+- Group membership changes (a window opens or closes) close the preview instead
+  of showing stale cards. Pinned-but-not-running tasks never open a preview.
+- A failure to register a thumbnail is logged and degrades to an empty themed
+  card; it cannot crash the panel.
+
+Not yet / limitations:
+
+- Only one preview per task applet (per monitor) and one shared popup across the
+  whole panel. Multi-monitor preview behaviour is not visually tested on this
+  machine (single monitor at 125% DPI).
+- Thumbnail popups are clipped to the card scroller viewport when a group has
+  more windows than fit on screen, but they do not implement the optional
+  500 ms "highlight windows" hover effect.
+- Per-window context menus are not implemented; the card offers activation and
+  close only.
+- Some windows cannot provide a DWM thumbnail (for example, windows using
+  certain protected or layered surfaces). The preview still opens with the
+  header, title and close button over the themed thumbnail background.
 
 ## Phase 2 known limitations
 

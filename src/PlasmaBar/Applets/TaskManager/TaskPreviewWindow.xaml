@@ -1,0 +1,156 @@
+<Window x:Class="PlasmaBar.Applets.TaskManager.TaskPreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:interop="clr-namespace:PlasmaBar.Interop"
+        xmlns:local="clr-namespace:PlasmaBar.Applets.TaskManager"
+        Title="PlasmaBar window preview"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        AllowsTransparency="False"
+        Focusable="False"
+        Topmost="True"
+        WindowStartupLocation="Manual"
+        Background="{DynamicResource PreviewSurfaceBrush}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        AutomationProperties.Name="Window preview">
+
+    <!-- The window itself is opaque; the live thumbnails are separate top-level
+         popups owned by this window, because DWM only draws thumbnails into a
+         top-level destination. Windows 11 rounds the top-level window through
+         DWM instead. -->
+    <Border x:Name="RootBorder"
+            Background="{DynamicResource PreviewSurfaceBrush}"
+            BorderBrush="{DynamicResource PreviewBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="{DynamicResource PanelCornerRadius}">
+        <Grid Margin="{DynamicResource PreviewPadding}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- App name and window count. -->
+            <StackPanel Orientation="Horizontal"
+                        VerticalAlignment="Center"
+                        Margin="2,0,0,0">
+                <Image Source="{Binding Icon}"
+                       Width="16"
+                       Height="16"
+                       Margin="0,0,7,0"
+                       Stretch="Uniform"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
+                <TextBlock Text="{Binding Header}"
+                           Foreground="{DynamicResource TextBrush}"
+                           FontSize="{DynamicResource PreviewHeaderFontSize}"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"
+                           AutomationProperties.AutomationId="PreviewHeader" />
+            </StackPanel>
+
+            <!-- One live card per window. Many windows scroll horizontally. -->
+            <ScrollViewer Grid.Row="1"
+                          Margin="0,8,0,0"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Disabled"
+                          Focusable="False">
+                <ItemsControl ItemsSource="{Binding Cards}"
+                              Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <local:PreviewCard x:Name="Card"
+                                    Width="{DynamicResource PreviewCardWidth}"
+                                    Margin="0,0,8,0"
+                                    Cursor="Hand"
+                                    Focusable="False"
+                                    AutomationProperties.Name="{Binding Title}"
+                                    AutomationProperties.AutomationId="PreviewCard"
+                                    MouseLeftButtonUp="OnCardClick">
+                                <local:PreviewCard.Style>
+                                    <Style TargetType="local:PreviewCard">
+                                        <Setter Property="Background" Value="Transparent" />
+                                        <Style.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background"
+                                                        Value="{DynamicResource TaskHoverBrush}" />
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </local:PreviewCard.Style>
+
+                                <Grid Margin="6">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <!-- Title and close button. The close button must
+                                         sit above the thumbnail rather than over it,
+                                         because the thumbnail is a separate top-level
+                                         window that always draws over WPF. -->
+                                    <Grid Margin="2,0,0,4">
+                                        <TextBlock Text="{Binding Title}"
+                                                   Foreground="{DynamicResource SubtleTextBrush}"
+                                                   FontSize="{DynamicResource PreviewTitleFontSize}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   TextWrapping="NoWrap"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,24,0"
+                                                   ToolTip="{Binding Title}"
+                                                   AutomationProperties.AutomationId="PreviewTitle" />
+
+                                        <Button x:Name="CloseButton"
+                                                Width="18"
+                                                Height="18"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Center"
+                                                Opacity="0"
+                                                Tag="close"
+                                                Style="{DynamicResource PanelIconButton}"
+                                                Background="{DynamicResource PreviewCloseBackgroundBrush}"
+                                                ToolTip="Close window"
+                                                AutomationProperties.Name="Close window"
+                                                AutomationProperties.AutomationId="PreviewClose"
+                                                Click="OnCloseClick">
+                                            <Path Data="M 2,2 L 10,10 M 10,2 L 2,10"
+                                                  Stroke="{DynamicResource TextBrush}"
+                                                  StrokeThickness="1.4"
+                                                  StrokeStartLineCap="Round"
+                                                  StrokeEndLineCap="Round"
+                                                  Width="10"
+                                                  Height="10"
+                                                  Stretch="Uniform" />
+                                        </Button>
+                                    </Grid>
+
+                                    <!-- Live DWM thumbnail, drawn by a child HWND. Clicks
+                                         are forwarded by the host window. -->
+                                    <Border Grid.Row="1"
+                                            Width="{DynamicResource PreviewThumbnailWidth}"
+                                            Height="{DynamicResource PreviewThumbnailHeight}"
+                                            CornerRadius="4"
+                                            ClipToBounds="True"
+                                            Background="{DynamicResource PreviewThumbnailBackgroundBrush}">
+                                        <interop:ThumbnailHost
+                                            SourceHandle="{Binding Handle}"
+                                            Clicked="OnThumbnailClick"
+                                            Width="{DynamicResource PreviewThumbnailWidth}"
+                                            Height="{DynamicResource PreviewThumbnailHeight}" />
+                                    </Border>
+                                </Grid>
+                            </local:PreviewCard>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</Window>
