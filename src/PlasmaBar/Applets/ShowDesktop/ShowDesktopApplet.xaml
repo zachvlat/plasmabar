@@ -3,13 +3,15 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              VerticalAlignment="Stretch">
     <Button Style="{DynamicResource PanelIconButton}"
-            Width="26" Height="{DynamicResource PanelItemSize}"
-            Margin="2,0,2,0"
-            ToolTip="Show desktop (Phase 9)">
+            Width="{DynamicResource ShowDesktopWidth}" Height="{DynamicResource ShowDesktopHeight}"
+            Margin="{DynamicResource PanelAppletMargin}"
+            ToolTip="Show desktop"
+            AutomationProperties.Name="Show desktop"
+            Click="OnClick">
         <Path Data="M 1,1 L 15,1 L 15,11 L 1,11 Z M 1,8.5 L 15,8.5"
               Stroke="{DynamicResource TextBrush}"
               StrokeThickness="1.2"
-              Width="16" Height="12"
+              Width="{DynamicResource ShowDesktopIconSize}"
               Stretch="Uniform" />
     </Button>
 </UserControl>

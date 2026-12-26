@@ -265,6 +265,13 @@ internal static class Win32
             : default;
     }
 
+    /// <summary>Scaling of a monitor, for example 1.25.</summary>
+    public static double GetMonitorScale(IntPtr monitor) =>
+        GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi / 96.0 : 1;
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
+
     /// <summary>Physical work area of the monitor that contains the window.</summary>
     public static Rect GetMonitorWorkArea(IntPtr hwnd)
     {
@@ -344,7 +351,7 @@ internal static class Win32
                     if (data != IntPtr.Zero)
                     {
                         _ = SetWindowLongPtr(hwnd, GWLP_USERDATA, IntPtr.Zero);
-                        GCHandle.FromIntPtr(data).Free();
+                        (GCHandle.FromIntPtr(data).Target as ThumbnailHost)?.OnWindowDestroyed();
                     }
 
                     break;

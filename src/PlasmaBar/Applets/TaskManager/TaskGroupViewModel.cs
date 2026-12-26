@@ -11,6 +11,7 @@ using ManagedShell.Common.Helpers;
 using ManagedShell.Interop;
 using ManagedShell.UWPInterop;
 using ManagedShell.WindowsTasks;
+using PlasmaBar.Session;
 using PlasmaBar.Settings;
 
 namespace PlasmaBar.Applets.TaskManager;
@@ -24,6 +25,18 @@ public enum TaskVisualState
     Pinned
 }
 
+/// <summary>Progress an app reports for its task button, such as a download.</summary>
+public enum TaskProgressKind
+{
+    None,
+    Normal,
+    Paused,
+    Error,
+
+    /// <summary>Working, without saying how far along it is.</summary>
+    Indeterminate
+}
+
 /// <summary>
 /// One task-button's worth of live state. A group holds every taskbar window
 /// that belongs to the same application (matched by AppUserModelID first, then
@@ -31,13 +44,6 @@ public enum TaskVisualState
 /// </summary>
 public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
 {
-    /// <summary>
-    /// 24 px is about two thirds of the 36 px task button. Icons larger than this
-    /// are downscaled; smaller icons (for example legacy 16 px icons) keep their
-    /// native size so they stay crisp instead of being upscaled.
-    /// </summary>
-    private const double MaxIconSize = 24;
-
     private readonly List<ApplicationWindow> _windows = new();
     private bool _disposed;
     private ImageSource? _pinnedIcon;
@@ -86,24 +92,12 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private ImageSource? _icon;
 
+    /// <summary>The highest progress wins when several windows report it.</summary>
     [ObservableProperty]
-    private double _iconWidth = MaxIconSize;
+    private double _progress;
 
     [ObservableProperty]
-    private double _iconHeight = MaxIconSize;
-
-    partial void OnIconChanged(ImageSource? value)
-    {
-        double size = MaxIconSize;
-
-        if (value is not null && value.Width > 0 && value.Width < MaxIconSize)
-        {
-            size = value.Width;
-        }
-
-        IconWidth = size;
-        IconHeight = size;
-    }
+    private TaskProgressKind _progressKind = TaskProgressKind.None;
 
     [ObservableProperty]
     private TaskVisualState _state = TaskVisualState.Inactive;
@@ -318,6 +312,14 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
         }
     }
 
+    public bool CanEndTask => TaskEnder.FindProcesses(_windows.Select(w => w.Handle)).Count > 0;
+
+    /// <summary>
+    /// Ends the programs behind all windows in the group without asking them.
+    /// Returns false when Windows did not allow it.
+    /// </summary>
+    public bool EndTask() => TaskEnder.End(TaskEnder.FindProcesses(_windows.Select(w => w.Handle)));
+
     /// <summary>Middle click / context menu: start another instance of the app.</summary>
     public void StartNewInstance()
     {
@@ -386,6 +388,11 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
                 RunOnUiThread(UpdateState);
                 break;
 
+            case nameof(ApplicationWindow.ProgressState):
+            case nameof(ApplicationWindow.ProgressValue):
+                RunOnUiThread(UpdateProgress);
+                break;
+
             case nameof(ApplicationWindow.Title):
                 RunOnUiThread(RefreshTextValues);
                 break;
@@ -408,6 +415,7 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
         PinMenuHeader = IsPinned ? "Unpin from Task Manager" : "Pin to Task Manager";
         RefreshTextValues();
         UpdateState();
+        UpdateProgress();
 
         Icon = PrimaryWindow?.Icon ?? _pinnedIcon;
         EnsurePinnedIcon();
@@ -458,6 +466,28 @@ public sealed partial class TaskGroupViewModel : ObservableObject, IDisposable
         {
             ToolTipText = title;
         }
+    }
+
+    private void UpdateProgress()
+    {
+        const double Complete = 65534;
+
+        // Apps may report a value without ever setting a state.
+        ApplicationWindow? window = _windows
+            .Where(w => w.ProgressState != NativeMethods.TBPFLAG.TBPF_NOPROGRESS || w.ProgressValue > 0)
+            .MaxBy(w => w.ProgressValue);
+
+        ProgressKind = window?.ProgressState switch
+        {
+            null => TaskProgressKind.None,
+            NativeMethods.TBPFLAG.TBPF_INDETERMINATE => TaskProgressKind.Indeterminate,
+            NativeMethods.TBPFLAG.TBPF_ERROR => TaskProgressKind.Error,
+            NativeMethods.TBPFLAG.TBPF_PAUSED => TaskProgressKind.Paused,
+            _ => TaskProgressKind.Normal
+        };
+        Progress = ProgressKind == TaskProgressKind.Indeterminate
+            ? 1
+            : Math.Clamp((window?.ProgressValue ?? 0) / Complete, 0, 1);
     }
 
     private void UpdateState()

@@ -17,12 +17,15 @@ public class PanelWindow : AppBarWindow
         ExplorerHelper explorerHelper,
         FullScreenHelper fullScreenHelper,
         AppBarScreen screen,
+        AppBarEdge edge,
         double height,
         PanelViewModel viewModel)
-        : base(appBarManager, explorerHelper, fullScreenHelper, screen, AppBarEdge.Bottom, AppBarMode.Normal, height)
+        : base(appBarManager, explorerHelper, fullScreenHelper, screen, edge, AppBarMode.Normal, height)
     {
         var root = new PanelRoot();
         root.ExitRequested += (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty);
+        root.TaskManagerRequested += (_, _) => TaskManagerRequested?.Invoke(this, EventArgs.Empty);
+        root.SettingsRequested += (_, _) => SettingsRequested?.Invoke(this, EventArgs.Empty);
 
         Content = root;
         Name = "PlasmaBarPanel";
@@ -32,6 +35,12 @@ public class PanelWindow : AppBarWindow
 
     /// <summary>Raised when the user chooses "Exit PlasmaBar" from the panel menu.</summary>
     public event EventHandler? ExitRequested;
+
+    /// <summary>Raised when the user chooses "Task Manager" from the panel menu.</summary>
+    public event EventHandler? TaskManagerRequested;
+
+    /// <summary>Raised when the user chooses "Settings" from the panel menu.</summary>
+    public event EventHandler? SettingsRequested;
 
     protected override void OnSourceInitialized(object sender, EventArgs e)
     {

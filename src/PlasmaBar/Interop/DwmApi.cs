@@ -1,4 +1,7 @@
 using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 
 namespace PlasmaBar.Interop;
 
@@ -17,6 +20,17 @@ internal static class DwmApi
 
     private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
     private const int DWMWCP_ROUND = 2;
+
+    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+
+    /// <summary>Dark title bar with light text, or the other way round.</summary>
+    public static void MatchTitleBarToTheme(Window window)
+    {
+        bool lightText = window.TryFindResource("TextBrush") is SolidColorBrush { Color.G: > 127 };
+        int dark = lightText ? 1 : 0;
+        _ = DwmSetWindowAttribute(
+            new WindowInteropHelper(window).Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct NativeRect

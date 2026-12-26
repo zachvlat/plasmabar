@@ -14,6 +14,7 @@ internal static class Program
     {
         FileLogger.Initialize();
         FileLogger.Info("Process starting (pid " + Environment.ProcessId + ").");
+        ShellMode.Initialize(Environment.GetCommandLineArgs());
         TaskbarSafety.CaptureStartupState();
 
         try
@@ -25,7 +26,15 @@ internal static class Program
         catch (Exception ex)
         {
             FileLogger.Fatal("Unhandled exception at application scope", ex);
+            Environment.ExitCode = ShellExitCodes.Crash;
             TaskbarSafety.Restore();
+
+            if (ShellMode.IsActive)
+            {
+                // A dialog would keep this process alive and stop the guard
+                // from restarting the shell.
+                return;
+            }
 
             try
             {

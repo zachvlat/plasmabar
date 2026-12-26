@@ -47,7 +47,7 @@
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsToday}" Value="True">
                     <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -56,16 +56,20 @@
     <Grid>
         <Button x:Name="ClockButton"
                 Style="{DynamicResource PanelIconButton}"
-                Height="{DynamicResource PanelItemSize}"
-                Padding="8,0,8,0"
-                Margin="2,0,2,0"
+                Width="{DynamicResource LongButtonWidth}"
+                Height="{DynamicResource LongButtonHeight}"
+                Padding="{DynamicResource LongButtonPadding}"
+                Margin="{DynamicResource PanelAppletMargin}"
                 ToolTip="Calendar"
                 ToolTipService.Placement="Top"
                 AutomationProperties.Name="Clock"
                 AutomationProperties.AutomationId="ClockButton"
                 Click="OnClockClick">
+            <!-- Shrinks long times that a narrow panel has no room for. -->
+            <Viewbox StretchDirection="DownOnly">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                 <TextBlock Text="{Binding TimeText}"
+                           TextAlignment="Center"
                            Foreground="{DynamicResource TextBrush}"
                            FontSize="{DynamicResource ClockTimeFontSize}"
                            HorizontalAlignment="Center" />
@@ -75,6 +79,7 @@
                            HorizontalAlignment="Center"
                            Visibility="{Binding ShowDate, Converter={StaticResource BoolToVisibility}}" />
             </StackPanel>
+            </Viewbox>
         </Button>
 
         <!-- StaysOpen is True: PopupCoordinator closes it on outside clicks, so

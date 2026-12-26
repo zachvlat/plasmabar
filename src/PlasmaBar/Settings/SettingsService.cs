@@ -23,6 +23,9 @@ public static class SettingsService
                 if (settings is not null)
                 {
                     settings.Normalize();
+
+                    // Buttons of single windows from an earlier session.
+                    settings.TaskOrder.RemoveAll(k => k.StartsWith("hwnd:", StringComparison.Ordinal));
                     FileLogger.Info($"Loaded settings from {AppPaths.SettingsFile}");
                     return settings;
                 }

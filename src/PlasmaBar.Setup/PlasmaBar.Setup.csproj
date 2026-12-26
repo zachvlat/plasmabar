@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The one file to give to people. It uses the .NET Framework that is part of
+       Windows 10 and 11, so that it is small apart from the packed programs.
+       publish.ps1 builds it; without a payload it only shows an error. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>PlasmaBar.Setup</RootNamespace>
+    <AssemblyName>PlasmaBar-Setup</AssemblyName>
+    <AssemblyTitle>PlasmaBar Setup</AssemblyTitle>
+    <Product>PlasmaBar</Product>
+    <Version>0.1.0</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.IO.Compression" />
+    <EmbeddedResource Include="$(Payload)" LogicalName="payload.zip" Condition="'$(Payload)' != ''" />
+  </ItemGroup>
+
+</Project>

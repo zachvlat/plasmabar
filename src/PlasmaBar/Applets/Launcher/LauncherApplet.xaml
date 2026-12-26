@@ -5,9 +5,35 @@
     <Button Style="{DynamicResource PanelIconButton}"
             Width="{DynamicResource PanelItemSize}"
             Height="{DynamicResource PanelItemSize}"
-            Margin="2,0,4,0"
-            ToolTip="Application launcher (arrives in Phase 7)"
+            Margin="{DynamicResource PanelAppletMargin}"
+            ToolTip="Application launcher"
+            Click="OnClick"
             AutomationProperties.Name="Application launcher">
+        <Grid>
+        <Image Source="{Binding LauncherIcon}"
+               Width="{DynamicResource LauncherImageSize}" Height="{DynamicResource LauncherImageSize}"
+               RenderOptions.BitmapScalingMode="HighQuality">
+            <Image.Style>
+                <Style TargetType="Image">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding LauncherIcon}" Value="{x:Null}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Image.Style>
+        </Image>
+        <Viewbox Width="{DynamicResource LauncherIconSize}" Height="{DynamicResource LauncherIconSize}">
+            <Viewbox.Style>
+                <Style TargetType="Viewbox">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding LauncherIcon}" Value="{x:Null}">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Viewbox.Style>
         <UniformGrid Rows="2" Columns="2" Width="18" Height="18">
             <Border Width="7" Height="7" CornerRadius="2"
                     Background="{DynamicResource TextBrush}"
@@ -22,5 +48,7 @@
                     Background="{DynamicResource TextBrush}"
                     HorizontalAlignment="Center" VerticalAlignment="Center" />
         </UniformGrid>
+        </Viewbox>
+        </Grid>
     </Button>
 </UserControl>

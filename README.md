@@ -1,14 +1,18 @@
 # PlasmaBar
 
-A KDE Plasma 6-style taskbar replacement for Windows, built on
-[ManagedShell](https://github.com/cairoshell/ManagedShell).
+A KDE Plasma 6-style shell for Windows, built on
+[ManagedShell](https://github.com/cairoshell/ManagedShell). It is growing from a
+taskbar replacement into a full replacement for Explorer's desktop and taskbar.
 
-Status: **Phase 5 - window previews** (of the plan in `new-taskbar.md`).
+Status: **Phase S6 - finish** (of the plan in `new-taskbar.md`). In shell
+mode PlasmaBar has a desktop, panel, launcher, system controls and Windows-key shortcuts. The
+Explorer fallback and a real sign-in are untested, so do not register it as your
+Windows shell yet, except in a VM or on a spare account.
 
 ## Requirements
 
 - Windows 10 or 11
-- .NET SDK 10 or newer (the project targets `net10.0-windows`)
+- .NET SDK 10 or newer (the project targets `net10.0-windows10.0.22621.0`)
 - NuGet packages restore automatically: `ManagedShell` 0.0.379, `CommunityToolkit.Mvvm` 8.4.2
 
 ## Build and run
@@ -21,59 +25,203 @@ dotnet run --project src\PlasmaBar\PlasmaBar.csproj
 Or run the built executable directly:
 
 ```powershell
-src\PlasmaBar\bin\Debug\net10.0-windows\PlasmaBar.exe
+src\PlasmaBar\bin\Debug\net10.0-windows10.0.22621.0\PlasmaBar.exe
 ```
 
-### Portable single-file build
+### Release build
 
-Creates one self-contained `PlasmaBar.exe` (~73 MB) that runs on another
-Windows 10/11 x64 PC with no .NET runtime installed:
+Creates `dist\PlasmaBar-Setup.exe`, the one file to give to people, and the two
+programs it contains: `PlasmaBar.exe` (~203 MB) and `PlasmaBar.Guard.exe` (~74 MB) in
+`dist\win-x64`. They run on another Windows 10/11 x64 PC with no .NET installed:
 
 ```powershell
-dotnet publish src\PlasmaBar\PlasmaBar.csproj -c Release -r win-x64 `
-  --self-contained true -p:PublishSingleFile=true `
-  -p:IncludeNativeLibrariesForSelfExtract=true `
-  -p:EnableCompressionInSingleFile=true `
-  -p:DebugType=None -p:DebugSymbols=false -o dist\win-x64
+powershell -ExecutionPolicy Bypass -File publish.ps1
 ```
 
-Copy `dist\win-x64\PlasmaBar.exe` (or `dist\PlasmaBar-win-x64.zip`) to the
-other PC and run it. Windows SmartScreen may warn because the exe is unsigned;
+The two programs are not compressed on purpose: that would save disk space but cost about
+85 MB of memory while running.
+
+To try PlasmaBar without installing it, only `PlasmaBar.exe` is needed.
+Copy it to the other PC and run it. Windows SmartScreen may warn because the exe is unsigned;
 choose "More info → Run anyway". SmartScreen only appears for downloaded
 files, not for files copied from a USB drive or network share.
 
 The Explorer taskbar is hidden while PlasmaBar runs. **Always quit from the
 panel's right-click menu → “Exit PlasmaBar”** so the taskbar is restored
-gracefully. Killing the process from Task Manager cannot run any shutdown code.
+gracefully. If PlasmaBar is killed or crashes, `PlasmaBar.Guard.exe` next to it brings
+the taskbar back. Without that file, a killed PlasmaBar leaves the taskbar hidden.
 
+
+## Install and uninstall
+
+Run `PlasmaBar-Setup.exe`. It installs for your account only and offers to start
+PlasmaBar. Replacing the Windows desktop is an extra option that is off by default.
+`PlasmaBar-Setup.exe --quiet` installs without a window.
+
+Without the setup, keep both programs in one folder and run:
+
+```powershell
+PlasmaBar.Guard.exe --install
+```
+
+This copies them to `%LocalAppData%\Programs\PlasmaBar` and adds PlasmaBar to the
+Start menu and to Windows' Apps list. It then asks whether PlasmaBar should
+also become your Windows shell. No administrator rights are needed, and other
+accounts are not affected. Install again to update; exit PlasmaBar first.
+
+Uninstall from Settings > Apps. That puts your previous shell back, or the normal
+Windows desktop if there was none or its program no longer exists. If you chose
+another shell in the meantime, that choice is kept. Windows' selection colours are put
+back too. Settings and logs stay.
+
+| Argument | Action |
+|---|---|
+| `--install` | Install or update |
+| `--register-shell` | Make the installed copy the shell from the next sign-in |
+| `--unregister-shell` | Put the previous shell back, keep PlasmaBar installed |
+| `--uninstall` | Put the previous shell back and remove PlasmaBar |
+| `--quiet` | With any of these: no questions or messages |
+
+If the desktop does not appear after signing in, press Ctrl+Shift+Esc, choose
+"Run new task" and enter:
+
+```
+"%LocalAppData%\Programs\PlasmaBar\PlasmaBar.Guard.exe" --unregister-shell
+```
+
+
+## Shell mode
+
+`PlasmaBar.Guard.exe` starts `PlasmaBar.exe --shell` and watches it:
+
+- After a crash, or when PlasmaBar does not react for 20 seconds, it restarts PlasmaBar.
+- After 3 crashes within 2 minutes, or after "Exit to Explorer", it starts Explorer.
+- Explorer only becomes the desktop when it is the registered shell. If your user
+  has another shell registered, the guard switches that registry value to
+  `explorer.exe` until Explorer's taskbar appears, then puts it back.
+
+Shell mode adds the desktop and these shortcuts:
+
+| Shortcut | Action |
+|---|---|
+| Win, Win+S | Launcher |
+| Win+D | Show desktop |
+| Win+R | Run dialog |
+| Win+E | Home folder, in your default file manager |
+| Win+I | Settings |
+| Win+A, Win+N | System controls and notifications |
+| Volume keys | Volume up, down and mute |
+| Win+1 to Win+9 | The first nine task buttons |
+
+The user's startup apps run once per sign-in, and only when the guard is the
+registered Windows shell. The launcher and Show Desktop buttons also work next to Explorer.
+
+If another taskbar is already running, `--shell` is ignored and PlasmaBar runs
+alongside it as before. Building the solution puts the guard next to `PlasmaBar.exe`.
+
+Not yet: the Explorer fallback and a real sign-in are untested.
+
+## System controls
+
+The button next to the clock shows network, volume, battery and the number of
+notifications. Scroll on it to change the volume. Click it for:
+
+- Volume and mute of the default playback device. The arrow next to it opens the Sound
+  page: choose the default output and input device, and set the volume of each app.
+  Windows has no public way to change the default device, so this uses an undocumented
+  interface (`IPolicyConfig`). If that ever fails, Windows' sound settings open instead.
+- Brightness of a built-in screen. External monitors are not supported.
+- Wi-Fi on/off, nearby networks, joining and disconnecting. Networks that need a
+  user name open Windows Settings.
+- Bluetooth on/off and paired devices. Pairing and connecting open Windows Settings.
+- Battery level.
+- Windows' notifications, with Do not disturb. PlasmaBar shows banners itself only
+  when Explorer is not the shell, because Windows shows none then.
+
+Opening a notification starts its app, but cannot jump to the message it is about.
+Its buttons and reply boxes are not shown. The list is read every 3 seconds.
+
+## Settings
+
+Right-click the panel and choose "Settings…". Changes apply at once:
+
+- Theme, accent colour, and a lighter version of it for the highlight behind selected
+  items and the active window's button.
+- The box dragged over desktop icons: Windows' colours or a lighter accent. This changes
+  Windows' own highlight colours, also for selected text in older programs, and lasts
+  after PlasmaBar exits. Choose Windows to get the original colours back.
+- Which program "Task Manager" in the panel menu opens (the Windows one by default).
+- Panel size (32 to 64), any screen edge, all monitors or only the main one,
+  Show Desktop button, start with Windows (when PlasmaBar is not the shell).
+- Your own picture for the launcher button, and whether tapping the Windows key
+  opens the launcher (only when PlasmaBar is the shell).
+- Window titles next to the task icons (top and bottom panels).
+- All tray icons on the panel, or some of them behind an arrow.
+- Buttons for virtual desktops: click to switch, "+" to add one, middle-click or
+  right-click to delete one. Windows moves the windows of a deleted desktop to its
+  neighbour. Explorer provides these desktops, so they are not available while
+  PlasmaBar is the shell.
+- One button per app or per window, what a click on a group does, and whether
+  each panel lists only the windows on its own monitor.
+- Time format, seconds and date.
+
+Panels are rebuilt when monitors are added, removed or changed, and each uses its
+own monitor's scaling. A panel moves behind a full-screen app on its monitor, and
+notification banners wait until it closes. Multiple monitors are not tested yet.
+
+Right-click a task button and choose "End task" to stop a program at once, also when
+it is frozen. Unsaved work is lost. It is disabled for Explorer, which also provides
+the desktop, and for PlasmaBar itself.
+
+Task buttons fill up with the progress an app reports: accent colour normally,
+yellow when paused, red after an error, pulsing when the amount is unknown.
+
+## Colours
+
+Everything follows the Windows accent colour, including changes while running.
+Settings offers Breeze blue instead. The accent is adjusted when needed so that it stays visible and text stays readable.
 
 ## Test hooks
 
 ```powershell
+# Release builds log only important events. Add details, including window titles:
+PlasmaBar.exe --verbose
+
 # Start the full app, then shut down gracefully after 10 seconds.
 PlasmaBar.exe --smoke-test=10
 
 # Start the full app, then throw on the UI thread after 8 seconds.
 # Verifies the crash-safe taskbar restore path (exit code 1 expected).
 PlasmaBar.exe --crash-test=8
+
+# Test the guard without starting Explorer. Other arguments go to PlasmaBar.
+PlasmaBar.Guard.exe --no-fallback --crash-test=2
+PlasmaBar.Guard.exe --no-fallback --hang-test=2
 ```
 
 ## Where things live
 
 - Settings: `%AppData%\PlasmaBar\settings.json` (pinned tasks and task order are written on change)
-- Logs: `%LocalAppData%\PlasmaBar\logs\plasmabar-YYYYMMDD.log`
+- Logs: `%LocalAppData%\PlasmaBar\logs\plasmabar-YYYYMMDD.log` (the guard writes `plasmabar-guard-YYYYMMDD.log`)
 - Single instance mutex: `Local\PlasmaBar-9B3D2C47-…`
 
 ## Project layout
 
 ```
 src/PlasmaBar/
-  App/       startup, single instance, ShellManager lifetime, crash-safe restore, logging
-  Panel/     PanelWindow (AppBarWindow subclass) + PanelRoot visual + panel view model
-  Applets/   Launcher (placeholder), Pager (placeholder), TaskManager (live), SystemTray (live), Clock (live), ShowDesktop (placeholder)
+  App/       startup, shell mode, single instance, ShellManager lifetime, crash-safe restore, logging
+  Panel/     PanelManager (one panel per monitor), PanelWindow, PanelRoot, sizes, popups
+  Applets/   TaskManager, SystemTray, SystemControls, Clock, buttons for Launcher and ShowDesktop
   Interop/   Win32/DWM interop: popup dismissal hooks, live thumbnail hosts
-  Theming/   Breeze dark/light resource dictionaries + ThemeManager
-  Settings/  AppSettings model + JSON persistence
+  Theming/   Breeze dark/light resource dictionaries, accent palette, ThemeManager
+  SystemControls/  volume, brightness, network, Bluetooth, battery, notifications
+  Desktop/   wallpaper, desktop icons, menus and file drops (shell mode)
+  Launcher/  installed apps, search, favorites, power menu
+  Session/   Windows-key shortcuts, Show Desktop, lock and power, startup apps
+  Settings/  settings window, AppSettings model, JSON persistence
+src/PlasmaBar.Guard/   restarts PlasmaBar in shell mode, falls back to Explorer, restores the taskbar, installs and uninstalls
+src/PlasmaBar.Setup/   PlasmaBar-Setup.exe: packs both programs and starts the guard's installer
+publish.ps1            builds the release
 ```
 
 The architecture spec describes these as projects; Phase 1 keeps them as
@@ -89,7 +237,7 @@ Done:
 - Placeholder applets in Plasma order: launcher, pager, task manager, spacer,
   tray, clock, show desktop.
 - Live clock (real system time/date), Breeze dark/light palettes following the
-  Windows app theme, Breeze blue accent, Noto Sans detection.
+  Windows app theme, Noto Sans detection.
 - Single-instance enforcement, settings load/normalize, rolling file logs.
 - Smoke/crash verification switches.
 
@@ -117,15 +265,6 @@ Done:
   (two thirds of the 36 px button). An icon that is only 16 px renders at 16 px
   instead of being upscaled.
 
-Not yet (by phase):
-
-- Per-window context menus (Phase 5 covers activation and close only).
-- Progress and audio overlays, keyboard task shortcuts, dropping files on tasks
-  (later phases).
-- Per-monitor task filtering and the panel placement setting (Phase 8).
-- Launcher, settings window, pager, Show Desktop; those applets still show
-  themed placeholders labelled in their tooltips.
-
 ## Phase 3 status
 
 Done:
@@ -147,7 +286,6 @@ Not yet / limitations:
 
 - Drag-and-drop only reorders existing buttons. Dragging a file onto a task to
   activate its window is deferred.
-- Win+1…9 task shortcuts are not implemented.
 - Pin metadata is captured when pinning; moving or renaming the executable
   makes the pin stale (it stays visible, but launching fails until unpinned).
 - Pinned buttons have no separate "pinned" dot marker while running; the state
@@ -184,9 +322,7 @@ Done:
 
 Not yet / limitations:
 
-- Tray icons cannot be promoted to the visible row or demoted from it from the
-  panel; the visible set follows Windows' pinned-icon list. Tray settings belong
-  to a later settings phase.
+- Which icons are in the visible row follows Windows' pinned-icon list, unless all are shown.
 - The hidden-icon popup closes after a single click on an icon, matching
   Explorer's overflow behaviour, so double-click is aimed at visible icons only.
 - Balloon toasts are text-only (title and body). Icon artwork from
@@ -245,7 +381,6 @@ Not yet / limitations:
 - Restore and Maximize are single-window commands. The group menu only offers
   Minimize, Start New Instance and Close All, because window show-state is not
   observable through ManagedShell.
-- Jump lists, recent items and "Move to Desktop" are deferred (the pager does
-  not exist yet).
+- There are no jump lists, recent items or "Move to Desktop".
 - Task buttons have no keyboard navigation yet. Elevated processes can refuse
   activation or new-instance requests because of UIPI.

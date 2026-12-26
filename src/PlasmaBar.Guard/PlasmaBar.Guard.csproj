@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Deliberately has no WPF, no packages and no reference to PlasmaBar, so a
+       broken PlasmaBar build cannot take the guard down with it. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>PlasmaBar.Guard</RootNamespace>
+    <AssemblyName>PlasmaBar.Guard</AssemblyName>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\PlasmaBar\App\AppPaths.cs" Link="Shared\AppPaths.cs" />
+    <Compile Include="..\PlasmaBar\App\FileLogger.cs" Link="Shared\FileLogger.cs" />
+    <Compile Include="..\PlasmaBar\App\ShellExitCodes.cs" Link="Shared\ShellExitCodes.cs" />
+    <Compile Include="..\PlasmaBar\App\TaskbarSafety.cs" Link="Shared\TaskbarSafety.cs" />
+    <Compile Include="..\PlasmaBar\App\WindowsColors.cs" Link="Shared\WindowsColors.cs" />
+  </ItemGroup>
+
+  <!-- The guard starts the PlasmaBar.exe next to it, so put it there. -->
+  <Target Name="CopyGuardNextToPlasmaBar" AfterTargets="Build" Condition="'$(RuntimeIdentifier)' == ''">
+    <ItemGroup>
+      <GuardFile Include="$(OutDir)PlasmaBar.Guard.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(GuardFile)"
+          DestinationFolder="..\PlasmaBar\bin\$(Configuration)\net10.0-windows10.0.22621.0"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

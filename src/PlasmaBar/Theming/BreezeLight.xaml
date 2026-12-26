@@ -16,11 +16,9 @@
     <sys:Double x:Key="TrayButtonSize">28</sys:Double>
     <sys:Double x:Key="TrayIconSize">18</sys:Double>
     <sys:Double x:Key="TrayExpanderWidth">20</sys:Double>
-    <sys:Double x:Key="TrayPopupWidth">264</sys:Double>
     <sys:Double x:Key="TrayPopupMaxHeight">320</sys:Double>
     <sys:Double x:Key="TrayPopupButtonSize">30</sys:Double>
     <sys:Double x:Key="TrayPopupIconSize">20</sys:Double>
-    <sys:Double x:Key="TrayPopupHeaderFontSize">11</sys:Double>
     <sys:Double x:Key="TrayBalloonWidth">320</sys:Double>
     <sys:Double x:Key="TrayBalloonIconSize">24</sys:Double>
     <sys:Double x:Key="CalendarCellWidth">34</sys:Double>

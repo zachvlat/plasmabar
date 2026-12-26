@@ -1,0 +1,256 @@
+<Window x:Class="PlasmaBar.Settings.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PlasmaBar Settings" Width="1000" SizeToContent="Height" MaxHeight="820"
+        ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource PreviewSurfaceBrush}"
+        FontFamily="{DynamicResource PanelFontFamily}" FontSize="13"
+        TextOptions.TextFormattingMode="Display">
+    <Window.Resources>
+        <Style x:Key="Header" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Margin" Value="0,14,0,4" />
+        </Style>
+        <Style x:Key="Row" TargetType="DockPanel">
+            <Setter Property="MinHeight" Value="35" />
+            <Setter Property="LastChildFill" Value="False" />
+        </Style>
+        <Style x:Key="RowLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- A list shown as a row of buttons, one of them selected. -->
+        <Style x:Key="Segments" TargetType="ListBox">
+            <Setter Property="DockPanel.Dock" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="DisplayMemberPath" Value="Text" />
+            <Setter Property="SelectedValuePath" Value="Value" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBox">
+                        <Border Background="{DynamicResource ItemBackgroundBrush}" Padding="2"
+                                CornerRadius="{DynamicResource ItemCornerRadius}">
+                            <StackPanel Orientation="Horizontal" IsItemsHost="True"
+                                        KeyboardNavigation.DirectionalNavigation="Contained" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                        <Setter Property="AutomationProperties.Name" Value="{Binding Text}" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="Bg" Background="Transparent" CornerRadius="4" Padding="12,5">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource TaskHoverBrush}" />
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="TextButton" TargetType="Button" BasedOn="{StaticResource PanelIconButton}">
+            <Setter Property="Background" Value="{DynamicResource ItemBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Focusable" Value="True" />
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.4" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="Switch" TargetType="CheckBox">
+            <Setter Property="DockPanel.Dock" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Track" Width="40" Height="20" CornerRadius="10"
+                                Background="{DynamicResource ItemBackgroundBrush}"
+                                BorderBrush="{DynamicResource IndicatorMutedBrush}" BorderThickness="1">
+                            <Ellipse x:Name="Knob" Width="12" Height="12" Margin="3,0" HorizontalAlignment="Left"
+                                     Fill="{DynamicResource IndicatorMutedBrush}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
+                                <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource AccentTextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Track" Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <Grid Margin="24,4,24,20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition />
+                <ColumnDefinition Width="40" />
+                <ColumnDefinition />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+            <TextBlock Style="{StaticResource Header}" Text="Appearance" />
+            <DockPanel Style="{StaticResource Row}">
+                <ListBox Style="{StaticResource Segments}" ItemsSource="{Binding Themes}" SelectedValue="{Binding Theme}"
+                         AutomationProperties.Name="Theme" AutomationProperties.AutomationId="Theme" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Theme" />
+            </DockPanel>
+            <DockPanel Style="{StaticResource Row}">
+                <ListBox Style="{StaticResource Segments}" ItemsSource="{Binding Accents}" SelectedValue="{Binding AccentSource}"
+                         AutomationProperties.Name="Accent colour" AutomationProperties.AutomationId="Accent" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Accent colour" />
+            </DockPanel>
+            <DockPanel Style="{StaticResource Row}">
+                <ListBox Style="{StaticResource Segments}" ItemsSource="{Binding SelectionColors}" SelectedValue="{Binding SelectionColor}"
+                         AutomationProperties.Name="Selection colour" AutomationProperties.AutomationId="SelectionColor" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Selection colour" />
+            </DockPanel>
+            <DockPanel Style="{StaticResource Row}">
+                <ListBox Style="{StaticResource Segments}" ItemsSource="{Binding DesktopSelections}" SelectedValue="{Binding LightDesktopSelection}"
+                         AutomationProperties.Name="Desktop selection box" AutomationProperties.AutomationId="DesktopSelection" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Desktop selection box" />
+            </DockPanel>
+
+            <TextBlock Style="{StaticResource Header}" Text="Panel" />
+            <DockPanel Style="{StaticResource Row}">
+                <TextBlock DockPanel.Dock="Right" Style="{StaticResource RowLabel}" Width="30" TextAlignment="Right"
+                           Text="{Binding PanelHeight}" />
+                <Slider DockPanel.Dock="Right" Style="{DynamicResource AccentSlider}" Width="200" Minimum="32" Maximum="64"
+                        TickFrequency="2" IsSnapToTickEnabled="True" Focusable="True" Value="{Binding PanelHeight}"
+                        AutomationProperties.Name="Panel size" AutomationProperties.AutomationId="PanelHeight" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Size" />
+            </DockPanel>
+            <DockPanel Style="{StaticResource Row}">
+                <ListBox Style="{StaticResource Segments}" ItemsSource="{Binding Edges}" SelectedValue="{Binding PanelEdge}"
+                         AutomationProperties.Name="Panel position" AutomationProperties.AutomationId="Edge" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Position" />
+            </DockPanel>
+            <DockPanel Style="{StaticResource Row}">
+                <ListBox Style="{StaticResource Segments}" ItemsSource="{Binding Monitors}" SelectedValue="{Binding PanelMonitors}"
+                         AutomationProperties.Name="Show panel on" AutomationProperties.AutomationId="Monitors" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Show on" />
+            </DockPanel>
+            <DockPanel Style="{StaticResource Row}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding ShowDesktopButton}"
+                          AutomationProperties.Name="Show Desktop button" AutomationProperties.AutomationId="ShowDesktopButton" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Show Desktop button" />
+            </DockPanel>
+            <DockPanel Style="{StaticResource Row}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding StartWithWindows}" IsEnabled="{Binding CanStartWithWindows}"
+                          AutomationProperties.Name="Start with Windows" AutomationProperties.AutomationId="AutoStart" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Start with Windows" />
+            </DockPanel>
+
+            <DockPanel Style="{StaticResource Row}">
+                <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Content="Choose…" Click="OnChooseTaskManager"
+                        AutomationProperties.Name="Choose Task Manager app" AutomationProperties.AutomationId="ChooseTaskManager" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Content="Default" Click="OnResetTaskManager"
+                        IsEnabled="{Binding HasTaskManager}" Margin="0,0,6,0"
+                        AutomationProperties.Name="Default Task Manager app" AutomationProperties.AutomationId="DefaultTaskManager" />
+                <TextBlock DockPanel.Dock="Right" Style="{StaticResource RowLabel}" Text="{Binding TaskManagerName}" MaxWidth="130"
+                           Margin="8,0,10,0" Opacity="0.7" TextTrimming="CharacterEllipsis" ToolTip="{Binding TaskManagerPath}"
+                           AutomationProperties.AutomationId="TaskManagerName" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Task Manager app" />
+            </DockPanel>
+
+            <TextBlock Style="{StaticResource Header}" Text="Launcher" />
+            <DockPanel Style="{StaticResource Row}">
+                <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Content="Choose…" Click="OnChooseIcon"
+                        ToolTip="{Binding LauncherIcon}"
+                        AutomationProperties.Name="Choose launcher icon" AutomationProperties.AutomationId="ChooseIcon" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Content="Default" Click="OnResetIcon"
+                        IsEnabled="{Binding HasLauncherIcon}" Margin="0,0,6,0"
+                        AutomationProperties.Name="Default launcher icon" AutomationProperties.AutomationId="DefaultIcon" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Button icon" />
+            </DockPanel>
+            <DockPanel Style="{StaticResource Row}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding WinKeyOpensLauncher}" IsEnabled="{Binding CanUseWinKey}"
+                          AutomationProperties.Name="Open with the Windows key" AutomationProperties.AutomationId="WinKey" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Open with the Windows key" />
+            </DockPanel>
+
+            </StackPanel>
+
+            <StackPanel Grid.Column="2">
+            <TextBlock Style="{StaticResource Header}" Text="Task buttons" />
+            <DockPanel Style="{StaticResource Row}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskLabels}" IsEnabled="{Binding CanShowTaskLabels}"
+                          AutomationProperties.Name="Show window titles" AutomationProperties.AutomationId="TaskLabels" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Show window titles" />
+            </DockPanel>
+            <DockPanel Style="{StaticResource Row}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding GroupTasks}"
+                          AutomationProperties.Name="Group windows by app" AutomationProperties.AutomationId="GroupTasks" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Group windows by app" />
+            </DockPanel>
+            <DockPanel Style="{StaticResource Row}" IsEnabled="{Binding GroupTasks}">
+                <ListBox Style="{StaticResource Segments}" ItemsSource="{Binding GroupClicks}" SelectedValue="{Binding GroupClick}"
+                         AutomationProperties.Name="Clicking a group" AutomationProperties.AutomationId="GroupClick" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Clicking a group" />
+            </DockPanel>
+            <DockPanel Style="{StaticResource Row}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TasksFromOwnMonitor}"
+                          AutomationProperties.Name="Only windows from the panel's monitor" AutomationProperties.AutomationId="OwnMonitor" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Only windows from the panel's monitor" />
+            </DockPanel>
+
+            <TextBlock Style="{StaticResource Header}" Text="Tray and desktops" />
+            <DockPanel Style="{StaticResource Row}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding ShowAllTrayIcons}"
+                          AutomationProperties.Name="Show all tray icons" AutomationProperties.AutomationId="AllTrayIcons" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Show all tray icons" />
+            </DockPanel>
+            <DockPanel Style="{StaticResource Row}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding ShowVirtualDesktops}" IsEnabled="{Binding CanUseVirtualDesktops}"
+                          AutomationProperties.Name="Virtual desktop buttons" AutomationProperties.AutomationId="VirtualDesktops" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Virtual desktop buttons" />
+            </DockPanel>
+
+            <TextBlock Style="{StaticResource Header}" Text="Clock" />
+            <DockPanel Style="{StaticResource Row}">
+                <ListBox Style="{StaticResource Segments}" ItemsSource="{Binding ClockFormats}" SelectedValue="{Binding ClockFormat}"
+                         AutomationProperties.Name="Time format" AutomationProperties.AutomationId="ClockFormat" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Time format" />
+            </DockPanel>
+            <DockPanel Style="{StaticResource Row}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding ShowSeconds}"
+                          AutomationProperties.Name="Show seconds" AutomationProperties.AutomationId="ShowSeconds" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Show seconds" />
+            </DockPanel>
+            <DockPanel Style="{StaticResource Row}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding ShowDate}"
+                          AutomationProperties.Name="Show date" AutomationProperties.AutomationId="ShowDate" />
+                <TextBlock Style="{StaticResource RowLabel}" Text="Show date (panel size 40 or more)" />
+            </DockPanel>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</Window>

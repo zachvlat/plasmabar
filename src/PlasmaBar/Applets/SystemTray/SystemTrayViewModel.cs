@@ -4,6 +4,7 @@ using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using ManagedShell.Interop;
 using ManagedShell.WindowsTray;
+using PlasmaBar.Panel;
 
 namespace PlasmaBar.Applets.SystemTray;
 
@@ -20,9 +21,17 @@ public sealed partial class SystemTrayViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _hasHiddenIcons;
 
+    /// <summary>Hidden icons are on the panel too, so nothing is left for the popup.</summary>
+    [ObservableProperty]
+    private bool _showAll;
+
+    partial void OnShowAllChanged(bool value) => UpdateHasHiddenIcons();
+
     public SystemTrayViewModel(NotificationArea notificationArea)
     {
         _notificationArea = notificationArea;
+        HideReplacedIcons(_notificationArea.PinnedIcons);
+        HideReplacedIcons(_notificationArea.UnpinnedIcons);
 
         if (_notificationArea.UnpinnedIcons is INotifyCollectionChanged unpinned)
         {
@@ -37,6 +46,20 @@ public sealed partial class SystemTrayViewModel : ObservableObject, IDisposable
         _notificationArea.NotificationBalloonShown += OnNotificationBalloonShown;
 
         UpdateHasHiddenIcons();
+    }
+
+    /// <summary>The system controls applet already shows network, volume and battery.</summary>
+    private static void HideReplacedIcons(ICollectionView view)
+    {
+        Guid[] replaced =
+        [
+            new(NotificationArea.NETWORK_GUID),
+            new(NotificationArea.VOLUME_GUID),
+            new(NotificationArea.POWER_GUID)
+        ];
+
+        Predicate<object> original = view.Filter;
+        view.Filter = item => original(item) && !(item is NotifyIcon icon && replaced.Contains(icon.GUID));
     }
 
     /// <summary>Icons shown directly on the panel.</summary>
@@ -59,7 +82,7 @@ public sealed partial class SystemTrayViewModel : ObservableObject, IDisposable
     {
         _notificationArea.SetTrayHostSizeData(new TrayHostSizeData
         {
-            edge = NativeMethods.ABEdge.ABE_BOTTOM,
+            edge = PanelLayout.TrayEdge,
             rc = rect
         });
     }
@@ -83,10 +106,7 @@ public sealed partial class SystemTrayViewModel : ObservableObject, IDisposable
             hasHidden = _notificationArea.UnpinnedIcons.Cast<object>().Any();
         }
 
-        if (HasHiddenIcons != hasHidden)
-        {
-            HasHiddenIcons = hasHidden;
-        }
+        HasHiddenIcons = hasHidden && !ShowAll;
     }
 
     private void OnNotificationBalloonShown(object? sender, NotificationBalloonEventArgs e)

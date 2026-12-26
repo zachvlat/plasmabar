@@ -4,8 +4,5 @@ namespace PlasmaBar.Applets.Pager;
 
 public partial class PagerApplet : UserControl
 {
-    public PagerApplet()
-    {
-        InitializeComponent();
-    }
+    public PagerApplet() => InitializeComponent();
 }

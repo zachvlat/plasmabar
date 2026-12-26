@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using ManagedShell.AppBar;
 using PlasmaBar.Interop;
 using PlasmaBar.Panel;
 
@@ -81,6 +82,15 @@ public sealed class TaskPreviewController : IDisposable
         }
 
         _openTimer.Start();
+    }
+
+    /// <summary>Opens without the hover delay.</summary>
+    public void ShowNow(Button anchor, TaskGroupViewModel group)
+    {
+        _openTimer.Stop();
+        _anchor = anchor;
+        _group = group;
+        ShowPreview(anchor, group);
     }
 
     /// <summary>Pointer left a task button; the pointer poll decides when to close.</summary>
@@ -393,6 +403,14 @@ public sealed class TaskPreviewController : IDisposable
         int y = openBelow
             ? (int)Math.Round(anchorRect.Bottom + gap)
             : (int)Math.Round(anchorRect.Top - height - gap);
+
+        if (PanelLayout.IsVertical)
+        {
+            x = (int)Math.Round(PanelLayout.Edge == AppBarEdge.Left
+                ? anchorRect.Right + gap
+                : anchorRect.Left - width - gap);
+            y = (int)Math.Round(anchorRect.Top + (anchorRect.Height - height) / 2);
+        }
 
         if (x + width > work.Right)
         {

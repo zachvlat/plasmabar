@@ -225,6 +225,12 @@ public partial class SystemTrayApplet : UserControl
             return;
         }
 
+        if (_panel is { Controls.DoNotDisturb: true })
+        {
+            balloon.SetVisibility(BalloonVisibility.Hidden);
+            return;
+        }
+
         CloseBalloon();
 
         _balloon = balloon;
@@ -344,20 +350,12 @@ public partial class SystemTrayApplet : UserControl
     #endregion
 
     /// <summary>
-    /// Align popups to the right edge of their anchor and open above it.
+    /// Align popups to the right edge of their anchor.
     /// Must be public: the XAML type converter binds delegate-valued properties
     /// through <c>Delegate.CreateDelegate</c>, which only sees public methods.
     /// </summary>
     public CustomPopupPlacement[] OnPopupPlacement(
         Size popupSize,
         Size targetSize,
-        Point offset)
-    {
-        return new[]
-        {
-            new CustomPopupPlacement(
-                new Point(targetSize.Width - popupSize.Width, -popupSize.Height - 6),
-                PopupPrimaryAxis.Horizontal)
-        };
-    }
+        Point offset) => PanelLayout.PlacePopup(popupSize, targetSize);
 }

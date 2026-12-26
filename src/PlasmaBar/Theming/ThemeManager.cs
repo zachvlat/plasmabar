@@ -21,6 +21,7 @@ public sealed class ThemeManager : IDisposable
     private static readonly Color BreezeAccent = Color.FromRgb(0x3D, 0xAE, 0xE9);
 
     private readonly AppSettings _settings;
+    private (bool Dark, Color Accent, SelectionColor Selection)? _applied;
     private bool _disposed;
 
     public ThemeManager(AppSettings settings)
@@ -37,7 +38,19 @@ public sealed class ThemeManager : IDisposable
             return;
         }
 
+        WindowsSelectionColors.Apply(_settings, ResolveAccent());
+
         bool dark = ResolveIsDark();
+
+        // Windows announces many unrelated changes the same way.
+        (bool, Color, SelectionColor) look = (dark, ResolveAccent(), _settings.SelectionColor);
+        if (look == _applied)
+        {
+            return;
+        }
+
+        _applied = look;
+
         var dictionary = new ResourceDictionary
         {
             Source = new Uri(dark ? DarkThemeUri : LightThemeUri, UriKind.Absolute)
@@ -55,7 +68,13 @@ public sealed class ThemeManager : IDisposable
             merged.Insert(0, dictionary);
         }
 
-        app.Resources["AccentBrush"] = new SolidColorBrush(ResolveAccent());
+        // These override the dictionary's neutral versions of the same brushes.
+        foreach ((string key, SolidColorBrush brush) in AccentPalette.Create(
+                     ResolveAccent(), dark, _settings.SelectionColor == SelectionColor.LightAccent, key => ((SolidColorBrush)dictionary[key]).Color))
+        {
+            app.Resources[key] = brush;
+        }
+
         app.Resources["PanelFontFamily"] = ResolvePanelFont();
 
         FileLogger.Info($"Theme applied: {(dark ? "dark" : "light")}, accent {ResolveAccentSourceName()}.");
@@ -182,12 +201,14 @@ public sealed class ThemeManager : IDisposable
 
     private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
-        if (_disposed || _settings.Theme != AppTheme.System)
+        if (_disposed)
         {
             return;
         }
 
-        if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color)
+        if (e.Category is UserPreferenceCategory.General or
+            UserPreferenceCategory.Color or
+            UserPreferenceCategory.VisualStyle)
         {
             Application.Current?.Dispatcher.BeginInvoke(new Action(Apply));
         }

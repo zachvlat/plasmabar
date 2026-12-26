@@ -16,11 +16,25 @@ public static class TaskbarSafety
     private static int? _startupState;
 
     /// <summary>
+    /// False as the shell: there is no Explorer taskbar to restore, and
+    /// Shell_TrayWnd is our own tray host. The guard handles recovery instead.
+    /// </summary>
+    public static bool IsNeeded { get; set; } = true;
+
+    /// <summary>The state to restore.</summary>
+    public static int State => _startupState ?? AbsAlwaysOnTop;
+
+    /// <summary>
     /// Records the taskbar's current AppBar state before we hide it, so crash
     /// restoration can put the user's auto-hide preference back exactly.
     /// </summary>
     public static void CaptureStartupState()
     {
+        if (!IsNeeded)
+        {
+            return;
+        }
+
         try
         {
             IntPtr hWnd = FindWindow("Shell_TrayWnd", null);
@@ -44,18 +58,29 @@ public static class TaskbarSafety
         }
     }
 
-    public static void Restore()
+    public static void Restore() => Restore(State);
+
+    public static void Restore(int state)
     {
+        if (!IsNeeded)
+        {
+            return;
+        }
+
         try
         {
-            int state = _startupState ?? AbsAlwaysOnTop;
-
-            ShowTaskbar(FindWindow("Shell_TrayWnd", null), state);
-
-            IntPtr secondary = IntPtr.Zero;
-            while ((secondary = FindWindowEx(IntPtr.Zero, secondary, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero)
+            foreach (string name in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
             {
-                ShowTaskbar(secondary, state);
+                IntPtr taskbar = IntPtr.Zero;
+                while ((taskbar = FindWindowEx(IntPtr.Zero, taskbar, name, null)) != IntPtr.Zero)
+                {
+                    // Our own tray host has the same class name and lies on top.
+                    _ = GetWindowThreadProcessId(taskbar, out int owner);
+                    if (owner != Environment.ProcessId)
+                    {
+                        ShowTaskbar(taskbar, state);
+                    }
+                }
             }
         }
         catch (Exception ex)
@@ -66,10 +91,8 @@ public static class TaskbarSafety
 
     private static void ShowTaskbar(IntPtr hWnd, int state)
     {
-        if (hWnd == IntPtr.Zero)
-        {
-            return;
-        }
+        // First, because the message below also needs our own UI thread to respond.
+        _ = ShowWindow(hWnd, SwShow);
 
         var data = new AppBarData
         {
@@ -79,7 +102,6 @@ public static class TaskbarSafety
         };
 
         _ = SHAppBarMessage(AbmSetState, ref data);
-        _ = ShowWindow(hWnd, SwShow);
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -87,6 +109,9 @@ public static class TaskbarSafety
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr FindWindowEx(IntPtr hWndParent, IntPtr hWndChildAfter, string? lpszClass, string? lpszWindow);
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowThreadProcessId(IntPtr hWnd, out int processId);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

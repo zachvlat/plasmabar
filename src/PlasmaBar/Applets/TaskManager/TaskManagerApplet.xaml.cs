@@ -41,11 +41,23 @@ public partial class TaskManagerApplet : UserControl
 
     private void OnTaskClick(object sender, RoutedEventArgs e)
     {
+        bool wasOpen = _preview.IsOpen;
         _preview.TaskClicked();
 
         if (_suppressClick)
         {
             _suppressClick = false;
+            return;
+        }
+
+        if (sender is Button button && GetGroup(button) is { HasMultipleWindows: true } group &&
+            DataContext is TaskManagerViewModel { ClickShowsPreviews: true })
+        {
+            if (!wasOpen)
+            {
+                _preview.ShowNow(button, group);
+            }
+
             return;
         }
 
@@ -199,6 +211,11 @@ public partial class TaskManagerApplet : UserControl
                     menuItem.IsEnabled = group.CanStartNewInstance;
                     break;
 
+                case "EndTask":
+                    menuItem.Visibility = group.HasWindows ? Visibility.Visible : Visibility.Collapsed;
+                    menuItem.IsEnabled = group.CanEndTask;
+                    break;
+
                 case "CloseSeparator":
                 case "Close":
                     menuItem.Visibility = group.HasWindows ? Visibility.Visible : Visibility.Collapsed;
@@ -249,6 +266,19 @@ public partial class TaskManagerApplet : UserControl
     private void OnNewInstanceClick(object sender, RoutedEventArgs e)
     {
         GetGroup(sender)?.StartNewInstance();
+    }
+
+    private void OnEndTaskClick(object sender, RoutedEventArgs e)
+    {
+        if (GetGroup(sender) is { } group && !group.EndTask())
+        {
+            MessageBox.Show(
+                $"Windows did not allow PlasmaBar to end \"{group.AppName}\". It may be running as administrator.\n\n" +
+                "You can end it from Task Manager.",
+                "End task",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e)

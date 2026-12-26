@@ -5,6 +5,7 @@
              xmlns:pager="clr-namespace:PlasmaBar.Applets.Pager"
              xmlns:tasks="clr-namespace:PlasmaBar.Applets.TaskManager"
              xmlns:tray="clr-namespace:PlasmaBar.Applets.SystemTray"
+             xmlns:controls="clr-namespace:PlasmaBar.Applets.SystemControls"
              xmlns:clock="clr-namespace:PlasmaBar.Applets.Clock"
              xmlns:showDesktop="clr-namespace:PlasmaBar.Applets.ShowDesktop"
              FontFamily="{DynamicResource PanelFontFamily}"
@@ -12,37 +13,35 @@
              UseLayoutRounding="True"
              SnapsToDevicePixels="True">
 
-    <Grid Background="{DynamicResource PanelBackgroundBrush}"
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    </UserControl.Resources>
+
+    <Border Background="{DynamicResource PanelBackgroundBrush}">
+    <DockPanel Background="Transparent"
           TextOptions.TextFormattingMode="Display"
           Margin="{DynamicResource PanelContentMargin}">
-        <Grid.ContextMenu>
+        <DockPanel.ContextMenu>
             <ContextMenu>
-                <MenuItem Header="Edit Panel…" IsEnabled="False"
-                          ToolTip="Panel edit mode arrives in Phase 8" />
-                <MenuItem Header="Settings…" IsEnabled="False"
-                          ToolTip="The settings window arrives in Phase 8" />
+                <MenuItem Header="Task Manager" Click="OnTaskManagerClick" />
+                <MenuItem Header="Settings…" Click="OnSettingsClick" />
                 <Separator />
-                <MenuItem Header="Exit PlasmaBar" Click="OnExitClick" />
+                <MenuItem x:Name="ExitMenuItem" Header="Exit PlasmaBar" Click="OnExitClick" />
             </ContextMenu>
-        </Grid.ContextMenu>
+        </DockPanel.ContextMenu>
 
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
-
-        <launcher:LauncherApplet Grid.Column="0" />
-        <pager:PagerApplet Grid.Column="1" />
-        <tasks:TaskManagerApplet Grid.Column="2" DataContext="{Binding TaskManager}" />
-        <Grid Grid.Column="3" />
-        <tray:SystemTrayApplet Grid.Column="4" />
-        <clock:ClockApplet Grid.Column="5" />
-        <showDesktop:ShowDesktopApplet Grid.Column="6" />
-    </Grid>
+        <!-- Start of the panel, then its end from the outside in. Task buttons
+             take what is left, so they never push the clock off the panel. -->
+        <launcher:LauncherApplet DockPanel.Dock="{DynamicResource PanelStartDock}" />
+        <pager:PagerApplet DockPanel.Dock="{DynamicResource PanelStartDock}" DataContext="{Binding Desktops}"
+                           Visibility="{Binding DataContext.ShowVirtualDesktops, RelativeSource={RelativeSource AncestorType=DockPanel}, Converter={StaticResource BoolToVisibility}}" />
+        <showDesktop:ShowDesktopApplet DockPanel.Dock="{DynamicResource PanelEndDock}"
+                                       Visibility="{Binding ShowDesktopButton, Converter={StaticResource BoolToVisibility}}" />
+        <clock:ClockApplet DockPanel.Dock="{DynamicResource PanelEndDock}" />
+        <controls:SystemControlsApplet DockPanel.Dock="{DynamicResource PanelEndDock}" />
+        <tray:SystemTrayApplet DockPanel.Dock="{DynamicResource PanelEndDock}" />
+        <tasks:TaskManagerApplet DataContext="{Binding TaskManager}" />
+    </DockPanel>
+    </Border>
 
 </UserControl>

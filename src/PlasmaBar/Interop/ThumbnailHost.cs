@@ -277,11 +277,20 @@ public sealed class ThumbnailHost : FrameworkElement
 
         if (_hwnd != IntPtr.Zero)
         {
-            // DestroyWindow sends WM_NCDESTROY synchronously, which frees the
-            // GCHandle. Do not free it again below in that case.
+            // Calls OnWindowDestroyed before it returns.
             _ = Win32.DestroyWindow(_hwnd);
-            _hwnd = IntPtr.Zero;
         }
+    }
+
+    /// <summary>
+    /// The popup window is gone, closed by us or together with its owner. The handle
+    /// must be freed through the field: a copy does not know that it was freed, and
+    /// freeing it twice makes .NET give it to two owners, which corrupts memory.
+    /// </summary>
+    internal void OnWindowDestroyed()
+    {
+        _hwnd = IntPtr.Zero;
+        _shown = false;
 
         if (_selfHandle.IsAllocated)
         {

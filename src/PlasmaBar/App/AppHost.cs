@@ -1,14 +1,22 @@
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using ManagedShell;
 using ManagedShell.AppBar;
 using ManagedShell.Common.Enums;
+using ManagedShell.Common.Helpers;
 using ManagedShell.Common.Logging;
 using ManagedShell.WindowsTray;
+using PlasmaBar.Applets.SystemControls;
 using PlasmaBar.Applets.SystemTray;
 using PlasmaBar.Applets.TaskManager;
+using PlasmaBar.Desktop;
+using PlasmaBar.Launcher;
 using PlasmaBar.Panel;
+using PlasmaBar.Session;
 using PlasmaBar.Settings;
+using PlasmaBar.SystemControls;
 using PlasmaBar.Theming;
 
 namespace PlasmaBar;
@@ -20,17 +28,21 @@ namespace PlasmaBar;
 /// </summary>
 public sealed class AppHost : IDisposable
 {
-    private static readonly string MutexName = @"Local\PlasmaBar-9B3D2C47-6E2A-4F91-8A4C-0D6C2B7E51A3";
-
     private readonly Application _application;
 
     private Mutex? _mutex;
     private ShellManager? _shell;
-    private readonly List<PanelWindow> _panels = new();
-    private readonly List<PanelViewModel> _viewModels = new();
-    private TaskManagerViewModel? _taskManager;
+    private PanelManager? _panels;
+    private SettingsWindow? _settingsWindow;
+    private DispatcherTimer? _settingsTimer;
     private SystemTrayViewModel? _systemTray;
+    private SystemControlsViewModel? _controls;
     private ThemeManager? _theme;
+    private DesktopManager? _desktop;
+    private LauncherWindow? _launcher;
+    private ShowDesktopService? _showDesktop;
+    private VirtualDesktops? _virtualDesktops;
+    private ShellHotKeys? _hotKeys;
     private AppSettings _settings = new();
 
     private bool _disposed;
@@ -43,18 +55,21 @@ public sealed class AppHost : IDisposable
 
     public bool TryAcquireSingleInstance()
     {
-        _mutex = new Mutex(initiallyOwned: true, MutexName, out bool createdNew);
+        _mutex = new Mutex(initiallyOwned: true, AppPaths.InstanceMutex, out bool createdNew);
 
         if (!createdNew)
         {
             _mutex.Dispose();
             _mutex = null;
 
-            MessageBox.Show(
-                "PlasmaBar is already running.",
-                "PlasmaBar",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            if (!ShellMode.IsActive && !Environment.GetCommandLineArgs().Contains(AutoStart.Argument))
+            {
+                MessageBox.Show(
+                    "PlasmaBar is already running.",
+                    "PlasmaBar",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
 
             return false;
         }
@@ -71,7 +86,7 @@ public sealed class AppHost : IDisposable
         HookProcessEvents();
 
         ShellLogger.Log += OnManagedShellLog;
-        ShellLogger.Severity = LogSeverity.Debug;
+        ShellLogger.Severity = FileLogger.Verbose ? LogSeverity.Debug : LogSeverity.Info;
 
         _settings = SettingsService.Load();
         FileLogger.Info($"Settings: height={_settings.PanelHeight}, theme={_settings.Theme}, " +
@@ -79,6 +94,7 @@ public sealed class AppHost : IDisposable
 
         _theme = new ThemeManager(_settings);
         _theme.Apply();
+        PanelLayout.Apply(_settings);
 
         // The tray service takes over notification icons from Explorer, so it
         // must only be enabled now that the tray applet is live.
@@ -97,11 +113,18 @@ public sealed class AppHost : IDisposable
         _shell = new ShellManager(config);
         FileLogger.Info("ShellManager initialized.");
 
-        // One task view model for every panel so pin/unpin and drag reorder are
-        // reflected on all monitors immediately. The tray view model is shared
-        // for the same reason: every panel shows the same live notification icons.
-        _taskManager = new TaskManagerViewModel(_shell.Tasks, _settings);
-        _systemTray = new SystemTrayViewModel(_shell.NotificationArea);
+        // Shared: every panel shows the same live notification icons.
+        _systemTray = new SystemTrayViewModel(_shell.NotificationArea) { ShowAll = _settings.ShowAllTrayIcons };
+
+        _controls = new SystemControlsViewModel(_settings)
+        {
+            AskPassword = (network, connect) => new WiFiPasswordWindow(network, connect).Show(),
+            IsFullScreen = () => _shell.FullScreenHelper.FullScreenApps.Count > 0
+        };
+
+        _launcher = new LauncherWindow(_settings);
+        _showDesktop = new ShowDesktopService(_shell.Tasks);
+        _virtualDesktops = new VirtualDesktops();
 
         if (_shell.NotificationArea.IsFailed)
         {
@@ -112,58 +135,96 @@ public sealed class AppHost : IDisposable
             FileLogger.Info("Notification area initialized; tray icons are hosted by the panel.");
         }
 
-        if (_settings.HideExplorerTaskbar)
+        if (_settings.HideExplorerTaskbar && !ShellMode.IsActive)
         {
             FileLogger.Info("Hiding the Explorer taskbar.");
+            StartTaskbarWatch();
             _shell.ExplorerHelper.HideExplorerTaskbar = true;
         }
 
-        AppBarScreen primaryScreen = AppBarScreen.FromPrimaryScreen();
-        FileLogger.Info($"Primary panel screen: {primaryScreen.DeviceName}, bounds={primaryScreen.Bounds}.");
-
-        // ManagedShell hides Explorer's taskbar on every monitor, so mirror the
-        // panel on all screens for now. Per-monitor task filtering and the
-        // primary-only/every-monitor setting arrive in Phase 8.
-        foreach (AppBarScreen screen in AppBarScreen.FromAllScreens())
+        if (ShellMode.IsActive)
         {
-            var viewModel = new PanelViewModel(
-                _settings.PanelHeight,
-                _taskManager,
-                _systemTray,
-                screen.Primary);
-            var panel = new PanelWindow(
-                _shell.AppBarManager,
-                _shell.ExplorerHelper,
-                _shell.FullScreenHelper,
-                screen,
-                _settings.PanelHeight,
-                viewModel);
-
-            panel.ExitRequested += OnExitRequested;
-
-            // Show without taking focus away from whatever the user is doing.
-            panel.ShowActivated = false;
-            panel.Show();
-            panel.UpdatePosition();
-
-            // Tray icon owners use this rect to place their own context menus.
-            // Only the primary panel does this at startup; clicking an icon on
-            // another monitor updates it from that panel.
-            if (screen.Primary)
-            {
-                viewModel.Tray.SetTrayHost(panel.WindowRect);
-            }
-
-            _panels.Add(panel);
-            _viewModels.Add(viewModel);
-
-            FileLogger.Info($"Panel shown on {screen.DeviceName} " +
-                            $"({(screen.Primary ? "primary" : "secondary")}).");
+            _desktop = new DesktopManager(_settings);
         }
 
+        _panels = new PanelManager(
+            _shell, _settings, _systemTray, _controls, _virtualDesktops,
+            new PanelActions(
+                _launcher.Toggle, _showDesktop.Toggle, () => TaskManagerApp.Open(_settings.TaskManagerPath), OpenSettings, Exit));
+
+        if (ShellMode.IsActive)
+        {
+            RegisterHotKeys(_launcher, _panels, _showDesktop, _controls);
+        }
+
+        ShellMode.SignalReady();
+        StartupApps.RunOncePerSignIn();
         FileLogger.Info("Panel shown; startup complete.");
 
         StartTestHooksIfRequested();
+    }
+
+    /// <summary>
+    /// Nothing in this process can run after it is killed, so the guard brings the
+    /// taskbar back then. PlasmaBar also works without the guard next to it.
+    /// </summary>
+    private static void StartTaskbarWatch()
+    {
+        string guard = Path.Combine(AppContext.BaseDirectory, "PlasmaBar.Guard.exe");
+        if (!File.Exists(guard))
+        {
+            return;
+        }
+
+        try
+        {
+            using Process? process = Process.Start(new ProcessStartInfo(guard)
+            {
+                UseShellExecute = false,
+                WorkingDirectory = Environment.SystemDirectory,
+                ArgumentList = { "--watch", Environment.ProcessId.ToString(), TaskbarSafety.State.ToString() }
+            });
+        }
+        catch (Exception ex)
+        {
+            FileLogger.Warn("Could not start the taskbar watch.", ex);
+        }
+    }
+
+    private void RegisterHotKeys(
+        LauncherWindow launcher,
+        PanelManager panels,
+        ShowDesktopService showDesktop,
+        SystemControlsViewModel controls)
+    {
+        void ToggleLauncher() => launcher.Toggle(AppBarScreen.FromPrimaryScreen());
+
+        _hotKeys = new ShellHotKeys(winKeyTapped: ToggleLauncher) { WinKeyTap = _settings.WinKeyOpensLauncher };
+        _hotKeys.Add('S', ToggleLauncher);
+        _hotKeys.Add('D', showDesktop.Toggle);
+        _hotKeys.Add('R', () => ShellHelper.ShowRunDialog("Run", "Type the name of a program, folder, document or website to open."));
+        _hotKeys.Add('E', () => ShellHelper.StartProcess(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+        _hotKeys.Add('A', controls.RequestToggle);
+        _hotKeys.Add('N', controls.RequestToggle);
+
+        // The keyboard's volume keys: mute, down and up.
+        _hotKeys.AddRepeating(0xAD, controls.ToggleMute);
+        _hotKeys.AddRepeating(0xAE, () => controls.ChangeVolume(-2));
+        _hotKeys.AddRepeating(0xAF, () => controls.ChangeVolume(2));
+        _hotKeys.Add('I', () => ShellHelper.StartProcess("ms-settings:"));
+
+        for (int i = 0; i < 9; i++)
+        {
+            int index = i;
+            _hotKeys.Add((char)('1' + i), () =>
+            {
+                TaskManagerViewModel tasks = panels.PrimaryTasks;
+                if (index < tasks.Groups.Count)
+                {
+                    tasks.Groups[index].ActivateOrMinimize();
+                }
+            });
+        }
     }
 
     /// <summary>
@@ -171,7 +232,10 @@ public sealed class AppHost : IDisposable
     ///   --smoke-test=SECONDS  start fully, then shut down gracefully.
     ///   --crash-test=SECONDS  start fully, then throw on the UI thread so the
     ///                         crash-safe taskbar restore path can be verified.
-    /// Both leave the Windows taskbar restored.
+    ///   --crash-test-background=SECONDS  the same on another thread, which
+    ///                         .NET does not let the app survive.
+    ///   --hang-test=SECONDS   start fully, then stop reacting (for the guard).
+    /// The first two leave the Windows taskbar restored.
     /// </summary>
     private void StartTestHooksIfRequested()
     {
@@ -188,10 +252,29 @@ public sealed class AppHost : IDisposable
             StartOneShotTimer(seconds, () =>
             {
                 FileLogger.Info("Crash test: throwing intentional exception.");
-                throw new InvalidOperationException("Intentional crash test.");
+                var error = new InvalidOperationException("Intentional crash test.");
+                if (crashArg.StartsWith("--crash-test-background", StringComparison.OrdinalIgnoreCase))
+                {
+                    new Thread(() => throw error).Start();
+                    return;
+                }
+
+                throw error;
             });
 
             return;
+        }
+
+        string? hangArg = args.FirstOrDefault(
+            a => a.StartsWith("--hang-test", StringComparison.OrdinalIgnoreCase));
+
+        if (hangArg is not null)
+        {
+            StartOneShotTimer(ParseSeconds(hangArg, 5), () =>
+            {
+                FileLogger.Info("Hang test: blocking the UI thread.");
+                Thread.Sleep(Timeout.Infinite);
+            });
         }
 
         string? smokeArg = args.FirstOrDefault(
@@ -243,14 +326,72 @@ public sealed class AppHost : IDisposable
         Environment.GetCommandLineArgs().Any(
             a => a.StartsWith("--crash-test", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Win32-only restore used from crash handlers and session ending.</summary>
+    /// <summary>Restore used from crash handlers and session ending.</summary>
     public void EmergencyRestoreTaskbar()
     {
         FileLogger.Info("Emergency taskbar restore requested.");
         TaskbarSafety.Restore();
+
+        try
+        {
+            // Otherwise ManagedShell hides the taskbar again within 0.1 seconds.
+            if (_shell is not null)
+            {
+                _shell.ExplorerHelper.HideExplorerTaskbar = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            FileLogger.Warn("Could not restore the Explorer taskbar via ManagedShell.", ex);
+        }
     }
 
-    private void OnExitRequested(object? sender, EventArgs e)
+    private void OpenSettings()
+    {
+        if (_settingsWindow is null)
+        {
+            // Dragging a slider reports many changes; apply and save them together.
+            if (_settingsTimer is null)
+            {
+                _settingsTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+                _settingsTimer.Tick += (_, _) => ApplySettings();
+            }
+
+            _settingsWindow = new SettingsWindow(new SettingsViewModel(_settings, () =>
+            {
+                _settingsTimer.Stop();
+                _settingsTimer.Start();
+            }));
+            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+            _settingsWindow.Show();
+        }
+
+        _settingsWindow.Activate();
+    }
+
+    private void ApplySettings()
+    {
+        _settingsTimer?.Stop();
+
+        // Before saving: it may add Windows' original colours to the settings.
+        _theme?.Apply();
+        SettingsService.Save(_settings);
+        _settingsWindow?.UpdateTitleBar();
+        if (_systemTray is not null)
+        {
+            _systemTray.ShowAll = _settings.ShowAllTrayIcons;
+        }
+
+        _panels?.ApplySettings();
+        _desktop?.ApplySettings();
+
+        if (_hotKeys is not null)
+        {
+            _hotKeys.WinKeyTap = _settings.WinKeyOpensLauncher;
+        }
+    }
+
+    private void Exit()
     {
         FileLogger.Info("Exit requested from the panel menu.");
         _application.Dispatcher.BeginInvoke(new Action(() => _application.Shutdown()), DispatcherPriority.Normal);
@@ -280,9 +421,9 @@ public sealed class AppHost : IDisposable
         FileLogger.Fatal("Unhandled UI exception", e.Exception);
         e.Handled = true;
 
-        TaskbarSafety.Restore();
+        EmergencyRestoreTaskbar();
 
-        if (!IsCrashTestRun)
+        if (!IsCrashTestRun && !ShellMode.IsActive)
         {
             MessageBox.Show(
                 "PlasmaBar encountered an unexpected error.\n\n" +
@@ -293,13 +434,13 @@ public sealed class AppHost : IDisposable
                 MessageBoxImage.Error);
         }
 
-        _application.Shutdown(1);
+        _application.Shutdown(ShellExitCodes.Crash);
     }
 
     private void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
     {
         FileLogger.Fatal("Unhandled application exception", e.ExceptionObject as Exception);
-        TaskbarSafety.Restore();
+        EmergencyRestoreTaskbar();
     }
 
     private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
@@ -313,7 +454,7 @@ public sealed class AppHost : IDisposable
         if (!_disposed)
         {
             FileLogger.Warn("Process is exiting without a graceful shutdown; restoring the taskbar.");
-            TaskbarSafety.Restore();
+            EmergencyRestoreTaskbar();
         }
     }
 
@@ -378,12 +519,16 @@ public sealed class AppHost : IDisposable
                 }
             }
 
+            if (_settingsTimer is { IsEnabled: true })
+            {
+                _settingsTimer.Stop();
+                SettingsService.Save(_settings);
+            }
+
             try
             {
-                foreach (PanelWindow panel in _panels)
-                {
-                    panel.Close();
-                }
+                _panels?.Dispose();
+                _virtualDesktops?.Dispose();
             }
             catch (Exception ex)
             {
@@ -397,19 +542,20 @@ public sealed class AppHost : IDisposable
         {
             UnhookProcessEvents();
 
-            foreach (PanelViewModel viewModel in _viewModels)
-            {
-                viewModel.Dispose();
-            }
+            _hotKeys?.Dispose();
+            _hotKeys = null;
 
-            _panels.Clear();
-            _viewModels.Clear();
+            _launcher?.Dispose();
+            _launcher = null;
+
+            _desktop?.Dispose();
+            _desktop = null;
+
+            _controls?.Dispose();
+            _controls = null;
 
             _systemTray?.Dispose();
             _systemTray = null;
-
-            _taskManager?.Dispose();
-            _taskManager = null;
 
             PopupCoordinator.Instance.Dispose();
 

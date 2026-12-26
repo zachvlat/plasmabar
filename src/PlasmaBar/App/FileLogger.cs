@@ -13,6 +13,20 @@ public static class FileLogger
     private static readonly object Sync = new();
     private static bool _initialized;
 
+    /// <summary>
+    /// Also log details, including window titles. Off in release builds, where
+    /// constant writing would keep the disk busy; --verbose turns it on.
+    /// </summary>
+    public static bool Verbose { get; set; } =
+#if DEBUG
+        true;
+#else
+        Environment.GetCommandLineArgs().Contains("--verbose", StringComparer.OrdinalIgnoreCase);
+#endif
+
+    /// <summary>Start of the log file name; each process needs its own.</summary>
+    public static string FilePrefix { get; set; } = "plasmabar";
+
     public static void Initialize()
     {
         lock (Sync)
@@ -35,7 +49,14 @@ public static class FileLogger
         }
     }
 
-    public static void Debug(string message) => Write("DBG", message, null);
+    public static void Debug(string message)
+    {
+        if (Verbose)
+        {
+            Write("DBG", message, null);
+        }
+    }
+
     public static void Info(string message) => Write("INF", message, null);
     public static void Warn(string message, Exception? ex = null) => Write("WRN", message, ex);
     public static void Error(string message, Exception? ex = null) => Write("ERR", message, ex);
@@ -51,13 +72,13 @@ public static class FileLogger
 
                 string file = Path.Combine(
                     AppPaths.LogsDirectory,
-                    $"plasmabar-{DateTime.Now:yyyyMMdd}.log");
+                    $"{FilePrefix}-{DateTime.Now:yyyyMMdd}.log");
 
                 if (File.Exists(file) && new FileInfo(file).Length > MaxBytesPerFile)
                 {
                     file = Path.Combine(
                         AppPaths.LogsDirectory,
-                        $"plasmabar-{DateTime.Now:yyyyMMdd-HHmmss}.log");
+                        $"{FilePrefix}-{DateTime.Now:yyyyMMdd-HHmmss}.log");
                 }
 
                 var sb = new StringBuilder();

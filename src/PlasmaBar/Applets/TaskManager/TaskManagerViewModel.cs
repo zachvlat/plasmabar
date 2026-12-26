@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using ManagedShell.WindowsTasks;
+using PlasmaBar.Panel;
 using PlasmaBar.Settings;
 
 namespace PlasmaBar.Applets.TaskManager;
@@ -23,12 +24,15 @@ public sealed partial class TaskManagerViewModel : ObservableObject, IDisposable
 
     private readonly Tasks _tasks;
     private readonly AppSettings _settings;
+    private readonly IntPtr? _monitor;
     private readonly Dispatcher _dispatcher;
     private bool _disposed;
     private bool _rebuildQueued;
 
-    public TaskManagerViewModel(Tasks tasks, AppSettings settings)
+    /// <param name="monitor">Show only the windows on this monitor; null shows all.</param>
+    public TaskManagerViewModel(Tasks tasks, AppSettings settings, IntPtr? monitor)
     {
+        _monitor = monitor;
         _tasks = tasks;
         _settings = settings;
         _dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
@@ -41,11 +45,22 @@ public sealed partial class TaskManagerViewModel : ObservableObject, IDisposable
         Rebuild();
     }
 
+    /// <summary>Pins or the button order changed and other panels should follow.</summary>
+    public event Action<TaskManagerViewModel>? Saved;
+
+    [ObservableProperty]
+    private bool _showLabels;
+
+    public bool ClickShowsPreviews => _settings.GroupClick == GroupClick.Previews;
+
     /// <summary>Task buttons in persisted visual order.</summary>
     public ObservableCollection<TaskGroupViewModel> Groups { get; } = new();
 
-    private void OnWindowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    private void OnWindowsChanged(object? sender, NotifyCollectionChangedEventArgs e) => QueueRebuild();
+
+    public void QueueRebuild()
     {
+        ShowLabels = _settings.TaskLabels && !PanelLayout.IsVertical;
         if (_disposed)
         {
             return;
@@ -83,7 +98,8 @@ public sealed partial class TaskManagerViewModel : ObservableObject, IDisposable
             // relying on ManagedShell's optional category provider.
             foreach (object item in _tasks.GroupedWindows)
             {
-                if (item is ApplicationWindow window && window.ShowInTaskbar)
+                if (item is ApplicationWindow window && window.ShowInTaskbar &&
+                    (_monitor is null || window.HMonitor == _monitor))
                 {
                     windows.Add(window);
                 }
@@ -99,7 +115,7 @@ public sealed partial class TaskManagerViewModel : ObservableObject, IDisposable
             StringComparer.OrdinalIgnoreCase);
 
         foreach (IGrouping<string, ApplicationWindow> grouping in
-                 windows.GroupBy(GetGroupingKey, StringComparer.OrdinalIgnoreCase))
+                 windows.GroupBy(GetButtonKey, StringComparer.OrdinalIgnoreCase))
         {
             windowsByKey[grouping.Key] = grouping.ToList();
         }
@@ -123,6 +139,14 @@ public sealed partial class TaskManagerViewModel : ObservableObject, IDisposable
             if (windowsByKey.TryGetValue(pin.Key, out List<ApplicationWindow>? direct))
             {
                 match = direct;
+            }
+            else if (!_settings.GroupTasks)
+            {
+                // The pin stands for the first window; the others get their own button.
+                KeyValuePair<string, List<ApplicationWindow>> first = windowsByKey.FirstOrDefault(
+                    p => GetAppKey(p.Value[0]).Equals(pin.Key, StringComparison.OrdinalIgnoreCase) || PinMatches(pin, p.Value));
+                matchKey = first.Key ?? pin.Key;
+                match = first.Value;
             }
             else
             {
@@ -162,7 +186,7 @@ public sealed partial class TaskManagerViewModel : ObservableObject, IDisposable
         }
 
         desired = desired
-            .OrderBy(g => order.TryGetValue(g.Key, out int index) ? index : int.MaxValue)
+            .OrderBy(g => order.TryGetValue(OrderKey(g), out int index) ? index : int.MaxValue)
             .ToList();
 
         TaskGroupViewModel GetOrCreate(
@@ -242,7 +266,7 @@ public sealed partial class TaskManagerViewModel : ObservableObject, IDisposable
 
         var pinned = new PinnedTask
         {
-            Key = group.Key,
+            Key = GetAppKey(window),
             DisplayName = GetAppName(window),
             LaunchTarget = launchTarget,
             AppUserModelID = string.IsNullOrWhiteSpace(window.AppUserModelID)
@@ -259,7 +283,7 @@ public sealed partial class TaskManagerViewModel : ObservableObject, IDisposable
         _settings.PinnedTasks.Add(pinned);
 
         // Keep the button where it is instead of jumping to the end.
-        _settings.TaskOrder = Groups.Select(g => g.Key).ToList();
+        SaveOrder(Groups.Select(g => g == group ? pinned.Key : OrderKey(g)));
 
         FileLogger.Info($"Pinned \"{pinned.DisplayName}\" ({pinned.Key}).");
         SaveSettings();
@@ -285,10 +309,9 @@ public sealed partial class TaskManagerViewModel : ObservableObject, IDisposable
 
         // Keep the visual position for a running app; drop the slot entirely
         // when the button disappears with its pin.
-        _settings.TaskOrder = Groups
-            .Where(g => group.HasWindows || !string.Equals(g.Key, group.Key, StringComparison.OrdinalIgnoreCase))
-            .Select(g => g.Key)
-            .ToList();
+        SaveOrder(Groups
+            .Where(g => g != group || group.HasWindows)
+            .Select(g => g == group ? g.Key : OrderKey(g)));
 
         FileLogger.Info($"Unpinned \"{group.DisplayName}\" ({pinnedKey}).");
         SaveSettings();
@@ -307,7 +330,7 @@ public sealed partial class TaskManagerViewModel : ObservableObject, IDisposable
         }
 
         Groups.Move(from, to);
-        _settings.TaskOrder = Groups.Select(g => g.Key).ToList();
+        SaveOrder(Groups.Select(OrderKey));
         SaveSettings();
 
         FileLogger.Debug($"Task manager: moved \"{source.DisplayName}\" to index {to}.");
@@ -316,7 +339,19 @@ public sealed partial class TaskManagerViewModel : ObservableObject, IDisposable
     private void SaveSettings()
     {
         SettingsService.Save(_settings);
+        Saved?.Invoke(this);
     }
+
+    /// <summary>Keeps the entries of buttons that only other panels show.</summary>
+    private void SaveOrder(IEnumerable<string> visible)
+    {
+        var order = visible.ToList();
+        order.AddRange(_settings.TaskOrder.Except(order, StringComparer.OrdinalIgnoreCase).ToList());
+        _settings.TaskOrder = order;
+    }
+
+    /// <summary>A pin keeps its place whether or not its app is running.</summary>
+    private static string OrderKey(TaskGroupViewModel group) => group.PinnedKey ?? group.Key;
 
     private static bool PinMatches(PinnedTask pin, List<ApplicationWindow> windows)
     {
@@ -355,7 +390,10 @@ public sealed partial class TaskManagerViewModel : ObservableObject, IDisposable
         return string.IsNullOrWhiteSpace(window.Title) ? "Application" : window.Title;
     }
 
-    private static string GetGroupingKey(ApplicationWindow window)
+    private string GetButtonKey(ApplicationWindow window) =>
+        _settings.GroupTasks ? GetAppKey(window) : WindowPrefix + window.Handle.ToInt64();
+
+    private static string GetAppKey(ApplicationWindow window)
     {
         if (!string.IsNullOrWhiteSpace(window.AppUserModelID))
         {

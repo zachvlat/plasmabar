@@ -61,20 +61,12 @@ public partial class ClockApplet : UserControl
     }
 
     /// <summary>
-    /// Align the calendar to the right edge of the clock and open above it.
+    /// Align the calendar to the right edge of the clock.
     /// Must be public: the XAML type converter binds delegate-valued properties
     /// through <c>Delegate.CreateDelegate</c>, which only sees public methods.
     /// </summary>
     public CustomPopupPlacement[] OnCalendarPlacement(
         Size popupSize,
         Size targetSize,
-        Point offset)
-    {
-        return new[]
-        {
-            new CustomPopupPlacement(
-                new Point(targetSize.Width - popupSize.Width, -popupSize.Height - 6),
-                PopupPrimaryAxis.Horizontal)
-        };
-    }
+        Point offset) => PanelLayout.PlacePopup(popupSize, targetSize);
 }
