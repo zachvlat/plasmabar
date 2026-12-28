@@ -4,11 +4,6 @@ A KDE Plasma 6-style shell for Windows, built on
 [ManagedShell](https://github.com/cairoshell/ManagedShell). It is growing from a
 taskbar replacement into a full replacement for Explorer's desktop and taskbar.
 
-Status: **Phase S6 - finish** (of the plan in `new-taskbar.md`). In shell
-mode PlasmaBar has a desktop, panel, launcher, system controls and Windows-key shortcuts. The
-Explorer fallback and a real sign-in are untested, so do not register it as your
-Windows shell yet, except in a VM or on a spare account.
-
 ## Requirements
 
 - Windows 10 or 11
