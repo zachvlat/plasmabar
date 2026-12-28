@@ -5,6 +5,7 @@ using ManagedShell.WindowsTasks;
 using Microsoft.Win32;
 using PlasmaBar.Applets.SystemTray;
 using PlasmaBar.Applets.TaskManager;
+using PlasmaBar.Interop;
 using PlasmaBar.Session;
 using PlasmaBar.Settings;
 using PlasmaBar.SystemControls;
@@ -29,6 +30,7 @@ public sealed class PanelManager : IDisposable
     private readonly PanelActions _actions;
     private readonly DispatcherTimer _displayTimer;
     private readonly List<(PanelWindow Window, PanelViewModel ViewModel)> _panels = new();
+    private List<AppBarScreen> _screens = new();
     private string _layout = string.Empty;
 
     public PanelManager(
@@ -64,6 +66,17 @@ public sealed class PanelManager : IDisposable
     public TaskManagerViewModel PrimaryTasks =>
         (_panels.FirstOrDefault(p => p.ViewModel.IsPrimary).ViewModel ?? _panels[0].ViewModel).TaskManager;
 
+    /// <summary>The monitor the mouse is on, or the main one if that has no panel.</summary>
+    public AppBarScreen ScreenInUse
+    {
+        get
+        {
+            _ = Win32.GetCursorPos(out Win32.Point mouse);
+            return _screens.FirstOrDefault(s => s.Bounds.Contains(mouse.X, mouse.Y)) ??
+                   _screens.FirstOrDefault(s => s.Primary) ?? _screens[0];
+        }
+    }
+
     public void ApplySettings()
     {
         PanelLayout.Apply(_settings);
@@ -92,6 +105,7 @@ public sealed class PanelManager : IDisposable
         }
 
         _layout = layout;
+        _screens = screens;
         ClosePanels();
         PanelLayout.Apply(_settings);
 

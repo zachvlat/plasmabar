@@ -116,7 +116,7 @@ public sealed class AppSettings
     /// <summary>Picture for the launcher button; null uses the built-in one.</summary>
     public string? LauncherIcon { get; set; }
 
-    /// <summary>Tapping the Windows key opens the launcher (shell mode only).</summary>
+    /// <summary>Tapping the Windows key opens the launcher instead of Windows' Start menu.</summary>
     public bool WinKeyOpensLauncher { get; set; } = true;
 
     /// <summary>Program that "Task Manager" opens; null is the one in Windows.</summary>

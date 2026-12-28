@@ -152,10 +152,7 @@ public sealed class AppHost : IDisposable
             new PanelActions(
                 _launcher.Toggle, _showDesktop.Toggle, () => TaskManagerApp.Open(_settings.TaskManagerPath), OpenSettings, Exit));
 
-        if (ShellMode.IsActive)
-        {
-            RegisterHotKeys(_launcher, _panels, _showDesktop, _controls);
-        }
+        RegisterHotKeys(_launcher, _panels, _showDesktop, _controls);
 
         ShellMode.SignalReady();
         StartupApps.RunOncePerSignIn();
@@ -197,9 +194,14 @@ public sealed class AppHost : IDisposable
         ShowDesktopService showDesktop,
         SystemControlsViewModel controls)
     {
-        void ToggleLauncher() => launcher.Toggle(AppBarScreen.FromPrimaryScreen());
+        void ToggleLauncher() => launcher.Toggle(panels.ScreenInUse);
 
         _hotKeys = new ShellHotKeys(winKeyTapped: ToggleLauncher) { WinKeyTap = _settings.WinKeyOpensLauncher };
+        if (!ShellMode.IsActive)
+        {
+            return;
+        }
+
         _hotKeys.Add('S', ToggleLauncher);
         _hotKeys.Add('D', showDesktop.Toggle);
         _hotKeys.Add('R', () => ShellHelper.ShowRunDialog("Run", "Type the name of a program, folder, document or website to open."));

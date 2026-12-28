@@ -4,8 +4,8 @@ using ManagedShell.Interop;
 namespace PlasmaBar.Session;
 
 /// <summary>
-/// The Windows-key shortcuts that Explorer normally provides. Used in shell mode
-/// only: next to Explorer they are already taken.
+/// The Windows-key shortcuts that Explorer normally provides. Next to Explorer only
+/// the tap of the key itself is used, because the others are already taken.
 /// </summary>
 internal sealed class ShellHotKeys : IDisposable
 {
@@ -23,12 +23,13 @@ internal sealed class ShellHotKeys : IDisposable
     });
 
     private readonly List<Action> _actions = new();
+    private readonly bool _canSignal;
     private WinKeyHook? _winKey;
 
     public ShellHotKeys(Action winKeyTapped)
     {
         _window.AddHook(WndProc);
-        Register(ModWin | ModNoRepeat, WinKeyHook.SignalKey, winKeyTapped);
+        _canSignal = Register(ModWin | ModNoRepeat, WinKeyHook.SignalKey, winKeyTapped);
     }
 
     /// <summary>Whether a tap of the Windows key counts as a shortcut.</summary>
@@ -37,6 +38,8 @@ internal sealed class ShellHotKeys : IDisposable
         get => _winKey is not null;
         set
         {
+            // Without the signal, taps would be swallowed and open nothing at all.
+            value &= _canSignal;
             if (value != WinKeyTap)
             {
                 _winKey?.Dispose();
@@ -50,16 +53,16 @@ internal sealed class ShellHotKeys : IDisposable
     /// <summary>A key that works on its own and repeats while held, such as volume up.</summary>
     public void AddRepeating(uint key, Action action) => Register(0, key, action);
 
-    private void Register(uint modifiers, uint key, Action action)
+    private bool Register(uint modifiers, uint key, Action action)
     {
         if (NativeMethods.RegisterHotKey(_window.Handle, _actions.Count, modifiers, key))
         {
             _actions.Add(action);
+            return true;
         }
-        else
-        {
-            FileLogger.Warn($"Another program already uses the shortcut for key 0x{key:X2}.");
-        }
+
+        FileLogger.Warn($"Another program already uses the shortcut for key 0x{key:X2}.");
+        return false;
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)

@@ -32,7 +32,6 @@ internal sealed class WinKeyHook : IDisposable
     private readonly HookProc _callback;
     private readonly Dispatcher _dispatcher;
     private IntPtr _hook;
-    private bool _winDown;
     private bool _otherKeyPressed;
 
     public WinKeyHook()
@@ -69,14 +68,14 @@ internal sealed class WinKeyHook : IDisposable
 
             if (key is VkLeftWin or VkRightWin)
             {
-                if (down && !_winDown)
+                // Ask Windows whether this is a repeat of a held key: the release is
+                // never seen here when the screen was locked with Win+L.
+                if (down && GetAsyncKeyState(key) >= 0)
                 {
-                    _winDown = true;
                     _otherKeyPressed = false;
                 }
                 else if (!down)
                 {
-                    _winDown = false;
                     if (!_otherKeyPressed)
                     {
                         // Hold this release back, and send it again after the signal.
@@ -121,6 +120,10 @@ internal sealed class WinKeyHook : IDisposable
 
     [DllImport("user32.dll")]
     private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr message, IntPtr data);
+
+    /// <summary>Negative while the key is down. Inside the hook: before the current event.</summary>
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
 
     [DllImport("user32.dll")]
     private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);

@@ -79,9 +79,6 @@ public sealed class SettingsViewModel(AppSettings settings, Action changed) : Ob
 
     public bool ShowDesktopButton { get => settings.ShowDesktopButton; set => Set(settings.ShowDesktopButton, value, v => settings.ShowDesktopButton = v); }
 
-    /// <summary>Next to Explorer the Windows key belongs to the Start menu.</summary>
-    public bool CanUseWinKey => ShellMode.IsActive;
-
     public bool WinKeyOpensLauncher { get => settings.WinKeyOpensLauncher; set => Set(settings.WinKeyOpensLauncher, value, v => settings.WinKeyOpensLauncher = v); }
 
     public string? LauncherIcon { get => settings.LauncherIcon; set => Set(settings.LauncherIcon, value, v => settings.LauncherIcon = v); }

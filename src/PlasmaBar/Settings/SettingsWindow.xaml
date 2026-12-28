@@ -192,7 +192,7 @@
                 <TextBlock Style="{StaticResource RowLabel}" Text="Button icon" />
             </DockPanel>
             <DockPanel Style="{StaticResource Row}">
-                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding WinKeyOpensLauncher}" IsEnabled="{Binding CanUseWinKey}"
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding WinKeyOpensLauncher}"
                           AutomationProperties.Name="Open with the Windows key" AutomationProperties.AutomationId="WinKey" />
                 <TextBlock Style="{StaticResource RowLabel}" Text="Open with the Windows key" />
             </DockPanel>
