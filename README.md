@@ -21,3 +21,6 @@ Windows shell yet, except in a VM or on a spare account.
 dotnet build PlasmaBar.sln -c Debug
 dotnet run --project src\PlasmaBar\PlasmaBar.csproj
 ```
+
+## Screenshot
+<img width="720" alt="2026-12-28_09-09" src="https://github.com/user-attachments/assets/0ef1fffe-8950-48db-bbb1-64662ea852eb" />
